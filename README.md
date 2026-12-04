@@ -30,11 +30,11 @@ npm start
 
 Requer Node.js 18 ou superior.
 
-Abra `http://localhost:3000` (ou a porta encaminhada no Codespaces). Escreva sua mensagem e pressione **Enviar**. Use **Falar respostas** para gerar áudio com a Fish Audio; se a reprodução automática for bloqueada pelo navegador, use os controles do player. O microfone usa Web Speech API do navegador em português. **Limpar** apaga o contexto mantido na memória do processo.
+Abra `http://localhost:3000` (ou a porta encaminhada no Codespaces). Escreva sua mensagem e pressione **Enviar**. As respostas são enviadas automaticamente à Fish Audio quando o serviço está configurado; use o controle do player se a reprodução automática for bloqueada e **Parar áudio** para interromper a fala ou a fila. O microfone usa Web Speech API do navegador em português. Pressione **F** para expandir o núcleo em ecrã inteiro e **Esc** para sair. O calendário permite navegar entre meses e selecionar dias; não há armazenamento de eventos nesta versão. **Limpar** apaga o contexto mantido na memória do processo.
 
 O servidor local usa a porta `3000`. Se ela já estiver ocupada, defina `JARVIS_PORT` com outra porta livre. No Codespaces, mantenha a porta encaminhada como **Private**; o servidor não implementa login próprio. O núcleo usa Three.js servido localmente. Para usar a interface de terminal anterior, execute `python jarvis.py --cli`.
 
-**Privacidade:** a interface informa que mensagens digitadas são enviadas ao Google Gemini; respostas também são enviadas à Fish Audio somente quando a opção de voz está marcada. O contexto da conversa existe apenas na memória do processo, não é gravado em arquivo e é descartado quando o programa encerra. Não digite senhas ou informações sensíveis. As chaves continuam no `.env` local e não são enviadas ao navegador.
+**Privacidade:** a interface informa que mensagens digitadas são enviadas ao Google Gemini; respostas são enviadas à Fish Audio para síntese automática quando configurada. O contexto da conversa existe apenas na memória do processo, não é gravado em arquivo e é descartado quando o programa encerra. Não digite senhas ou informações sensíveis. As chaves continuam no `.env` local e não são enviadas ao navegador.
 
 Erros HTTP 503 dos serviços recebem até duas novas tentativas automáticas, com espera crescente. Se o serviço continuar sobrecarregado, a interface mostra o erro final para você tentar novamente mais tarde.
 

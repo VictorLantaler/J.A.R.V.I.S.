@@ -231,7 +231,7 @@ export function createApp({
 
   app.post("/api/chat", async (request, response, next) => {
     try {
-      const { message, voice = false } = request.body ?? {};
+      const { message } = request.body ?? {};
       if (typeof message !== "string" || !message.trim()) {
         response.status(400).json({ error: "Digite uma mensagem antes de enviar." });
         return;
@@ -240,21 +240,13 @@ export function createApp({
         response.status(413).json({ error: "A mensagem deve ter até 4000 caracteres." });
         return;
       }
-      if (typeof voice !== "boolean") {
-        response.status(400).json({ error: "A opção de voz é inválida." });
-        return;
-      }
-
       const settings = getSettings(env);
-      if (voice && !(settings.fishKey && settings.voiceId)) {
-        response.status(503).json({
-          error: "Voz indisponível: configure a chave e o ID da voz Fish Audio no .env.",
-        });
-        return;
-      }
-
       const prompt = message.trim();
-      const answer = await gemini(prompt, [...conversation], settings);
+      const generatedAnswer = await gemini(prompt, [...conversation], settings);
+      if (typeof generatedAnswer !== "string" || !generatedAnswer.trim()) {
+        throw new ProviderError("Gemini retornou uma resposta sem texto.");
+      }
+      const answer = generatedAnswer.trim();
       conversation.push(
         { role: "user", parts: [{ text: prompt }] },
         { role: "model", parts: [{ text: answer }] },
@@ -263,13 +255,12 @@ export function createApp({
         conversation.splice(0, conversation.length - MAX_CONTEXT_MESSAGES);
       }
 
-      const result = { answer, state: voice ? "speaking" : "standby" };
-      if (voice) {
-        try {
-          result.audioUrl = await speech(answer, settings);
-        } catch (error) {
-          result.voiceError = `Resposta recebida; não foi possível gerar voz: ${error.message}`;
-        }
+      const result = { answer, state: "standby" };
+      try {
+        result.audioUrl = await speech(answer, settings);
+        result.state = "speaking";
+      } catch (error) {
+        result.voiceError = `Resposta recebida; não foi possível gerar voz: ${error.message}`;
       }
       response.json(result);
     } catch (error) {

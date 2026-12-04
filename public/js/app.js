@@ -8,17 +8,44 @@ const sendButton = document.querySelector("#send-button");
 const microphoneButton = document.querySelector("#microphone-button");
 const voiceStatus = document.querySelector("#voice-status-label");
 const voiceStatusText = document.querySelector("#voice-status-text");
+const voiceStopButton = document.querySelector("#voice-stop-button");
 const privacyModal = document.querySelector("#privacy-modal");
 const notificationList = document.querySelector("#notification-list");
 const notificationCount = document.querySelector("#notification-count");
 const startedAt = Date.now();
+const LISBON_TIME_ZONE = "Europe/Lisbon";
 
 let holographicCore;
 let currentState = "standby";
 let messageCount = 0;
 let weatherLookupPending = false;
+let weatherCoordinates = null;
 let recognition = null;
 let notificationTotal = 1;
+let activeAudio = null;
+let activeSpeechItem = null;
+const speechQueue = [];
+let currentLisbonDate = getLisbonDate();
+let selectedCalendarDate = dateKey(currentLisbonDate);
+let displayedCalendarMonth = new Date(Date.UTC(currentLisbonDate.year, currentLisbonDate.month - 1, 1));
+
+function getLisbonDate(date = new Date()) {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: LISBON_TIME_ZONE,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(date);
+  return {
+    year: Number(parts.find((part) => part.type === "year")?.value),
+    month: Number(parts.find((part) => part.type === "month")?.value),
+    day: Number(parts.find((part) => part.type === "day")?.value),
+  };
+}
+
+function dateKey({ year, month, day }) {
+  return `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+}
 
 const weatherDescriptions = {
   0: "CÉU LIMPO",
@@ -76,7 +103,18 @@ function setAssistantState(state, description = "") {
 
 function updateClock() {
   const now = new Date();
+  const today = getLisbonDate(now);
+  const todayKey = dateKey(today);
+  if (todayKey !== dateKey(currentLisbonDate) && selectedCalendarDate === dateKey(currentLisbonDate)) {
+    displayedCalendarMonth = new Date(Date.UTC(today.year, today.month - 1, 1));
+    selectedCalendarDate = todayKey;
+  }
+  if (todayKey !== dateKey(currentLisbonDate)) {
+    currentLisbonDate = today;
+    renderCalendar();
+  }
   const time = new Intl.DateTimeFormat("pt-BR", {
+    timeZone: LISBON_TIME_ZONE,
     hour: "2-digit",
     minute: "2-digit",
     second: "2-digit",
@@ -91,6 +129,7 @@ function updateClock() {
     `${hourMinute}<span>:${seconds}</span>`;
   document.querySelector("#clock-date").textContent =
     new Intl.DateTimeFormat("pt-BR", {
+      timeZone: LISBON_TIME_ZONE,
       weekday: "long",
       day: "2-digit",
       month: "long",
@@ -98,9 +137,8 @@ function updateClock() {
     })
       .format(now)
       .toUpperCase();
-  const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || "LOCAL";
-  document.querySelector("#clock-timezone").textContent = timezone.toUpperCase();
-  document.querySelector("#timezone-label").textContent = timezone.toUpperCase();
+  document.querySelector("#clock-timezone").textContent = LISBON_TIME_ZONE.toUpperCase();
+  document.querySelector("#timezone-label").textContent = LISBON_TIME_ZONE.toUpperCase();
 
   const elapsedSeconds = Math.floor((Date.now() - startedAt) / 1000);
   const hours = String(Math.floor(elapsedSeconds / 3600)).padStart(2, "0");
@@ -110,12 +148,12 @@ function updateClock() {
     `SYS ${hours}:${minutes}:${secondsUptime}`;
 }
 
-function renderCalendar() {
-  const today = new Date();
-  const year = today.getFullYear();
-  const month = today.getMonth();
+function renderCalendar(focusSelected = false) {
+  const year = displayedCalendarMonth.getUTCFullYear();
+  const month = displayedCalendarMonth.getUTCMonth();
   document.querySelector("#calendar-month").textContent =
-    new Intl.DateTimeFormat("pt-BR", { month: "long" }).format(today).toUpperCase();
+    new Intl.DateTimeFormat("pt-BR", { month: "long", timeZone: "UTC" })
+      .format(displayedCalendarMonth).toUpperCase();
   document.querySelector("#calendar-year").textContent = String(year);
   const grid = document.querySelector("#calendar-grid");
   grid.replaceChildren();
@@ -126,8 +164,8 @@ function renderCalendar() {
     weekday.setAttribute("aria-label", ["domingo", "segunda", "terça", "quarta", "quinta", "sexta", "sábado"][index]);
     grid.append(weekday);
   });
-  const firstDay = new Date(year, month, 1).getDay();
-  const daysInMonth = new Date(year, month + 1, 0).getDate();
+  const firstDay = new Date(Date.UTC(year, month, 1)).getUTCDay();
+  const daysInMonth = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
   for (let index = 0; index < firstDay; index += 1) {
     const empty = document.createElement("span");
     empty.className = "calendar-day empty";
@@ -135,12 +173,26 @@ function renderCalendar() {
     grid.append(empty);
   }
   for (let day = 1; day <= daysInMonth; day += 1) {
-    const cell = document.createElement("span");
-    cell.className = `calendar-day${day === today.getDate() ? " today" : ""}`;
+    const cell = document.createElement("button");
+    const key = dateKey({ year, month: month + 1, day });
+    const today = key === dateKey(currentLisbonDate);
+    cell.type = "button";
+    cell.className = `calendar-day${today ? " today" : ""}${key === selectedCalendarDate ? " selected" : ""}`;
     cell.textContent = String(day);
-    if (day === today.getDate()) cell.setAttribute("aria-current", "date");
+    cell.setAttribute("aria-label", new Intl.DateTimeFormat("pt-BR", {
+      dateStyle: "full",
+      timeZone: "UTC",
+    }).format(new Date(Date.UTC(year, month, day))));
+    if (today) cell.setAttribute("aria-current", "date");
+    cell.setAttribute("aria-pressed", String(key === selectedCalendarDate));
+    cell.addEventListener("click", () => {
+      selectedCalendarDate = key;
+      renderCalendar(true);
+    });
     grid.append(cell);
   }
+  document.querySelector("#calendar-events").textContent = "NÃO CONFIGURADO";
+  if (focusSelected) grid.querySelector(".selected")?.focus({ preventScroll: true });
 }
 
 function initializeTelemetry() {
@@ -198,7 +250,7 @@ function pushNotification(title, message, kind = "normal") {
   notificationCount.textContent = String(notificationTotal).padStart(2, "0");
 }
 
-function addEntry(speaker, text, { audioUrl = null, isError = false } = {}) {
+function addEntry(speaker, text, { isError = false } = {}) {
   const empty = feed.querySelector(".empty-state");
   empty?.remove();
   const entry = document.createElement("article");
@@ -216,27 +268,6 @@ function addEntry(speaker, text, { audioUrl = null, isError = false } = {}) {
   }).format(new Date());
   entry.append(label, content, timestamp);
 
-  if (audioUrl) {
-    const player = document.createElement("audio");
-    player.className = "chat-audio";
-    player.controls = true;
-    player.autoplay = true;
-    player.src = audioUrl;
-    player.addEventListener("play", () => {
-      setAssistantState("speaking");
-      setTelemetryActive(true);
-    });
-    player.addEventListener("ended", () => {
-      setAssistantState("standby");
-      setTelemetryActive(false);
-    });
-    player.addEventListener("error", () => {
-      setAssistantState("error", "Não foi possível reproduzir o áudio");
-      setTelemetryActive(false);
-      pushNotification("ÁUDIO INDISPONÍVEL", "Não foi possível reproduzir esta fala.", "error");
-    });
-    entry.append(player);
-  }
   feed.append(entry);
   feed.scrollTop = feed.scrollHeight;
   if (!isError) {
@@ -245,6 +276,153 @@ function addEntry(speaker, text, { audioUrl = null, isError = false } = {}) {
       `${String(messageCount).padStart(2, "0")} / VOLÁTIL`;
   }
   return entry;
+}
+
+function setVoiceStatus(message, state = "") {
+  voiceStatusText.textContent = message;
+  voiceStatus.classList.remove("speaking", "generating", "unavailable");
+  if (state) voiceStatus.classList.add(state);
+}
+
+function releaseSpeechItem(item) {
+  item.cancelled = true;
+  item.controller?.abort();
+  if (item.objectUrl) {
+    URL.revokeObjectURL(item.objectUrl);
+    item.objectUrl = null;
+  }
+}
+
+function playNextSpeech() {
+  if (activeAudio) return;
+  let item;
+  let hadError = false;
+  while (speechQueue.length) {
+    item = speechQueue[0];
+    if (!item.ready && !item.error) {
+      setVoiceStatus("CARREGANDO ÁUDIO FISH AUDIO", "generating");
+      return;
+    }
+    speechQueue.shift();
+    if (item.error) {
+      hadError = true;
+      releaseSpeechItem(item);
+      setVoiceStatus("FALHA AO OBTER ÁUDIO", "unavailable");
+      pushNotification("ÁUDIO INDISPONÍVEL", item.error.message, "error");
+      showToast(`Não foi possível carregar o áudio Fish Audio: ${item.error.message}`);
+      item = null;
+      continue;
+    }
+    break;
+  }
+  if (!item) {
+    voiceStopButton.disabled = true;
+    if (!hadError) setVoiceStatus("VOZ AUTOMÁTICA ATIVA");
+    if (currentState === "speaking") setAssistantState("standby");
+    if (currentState !== "processing" && currentState !== "listening") setTelemetryActive(false);
+    return;
+  }
+  const { entry, objectUrl } = item;
+  const player = document.createElement("audio");
+  player.className = "chat-audio";
+  player.controls = true;
+  player.preload = "none";
+  player.src = objectUrl;
+  activeAudio = player;
+  activeSpeechItem = item;
+  entry.append(player);
+  setVoiceStatus(speechQueue.length ? `REPRODUZINDO · +${speechQueue.length} NA FILA` : "REPRODUZINDO RESPOSTA", "speaking");
+  voiceStopButton.disabled = false;
+  player.addEventListener("play", () => {
+    setAssistantState("speaking");
+    setTelemetryActive(true);
+    setVoiceStatus(speechQueue.length ? `REPRODUZINDO · +${speechQueue.length} NA FILA` : "REPRODUZINDO RESPOSTA", "speaking");
+  });
+  player.addEventListener("pause", () => {
+    if (player !== activeAudio || player.ended) return;
+    setVoiceStatus("ÁUDIO PAUSADO");
+    if (currentState === "speaking") setAssistantState("standby", "Áudio pausado");
+  });
+  player.addEventListener("ended", () => {
+    player.remove();
+    releaseSpeechItem(item);
+    activeAudio = null;
+    activeSpeechItem = null;
+    if (speechQueue.length) {
+      playNextSpeech();
+      return;
+    }
+    voiceStopButton.disabled = true;
+    setVoiceStatus("VOZ AUTOMÁTICA ATIVA");
+    if (currentState === "speaking") setAssistantState("standby");
+    if (currentState !== "processing" && currentState !== "listening") setTelemetryActive(false);
+  });
+  player.addEventListener("error", () => {
+    player.remove();
+    releaseSpeechItem(item);
+    activeAudio = null;
+    activeSpeechItem = null;
+    setVoiceStatus("ERRO AO REPRODUZIR", "unavailable");
+    pushNotification("ÁUDIO INDISPONÍVEL", "Não foi possível reproduzir esta fala.", "error");
+    showToast("Não foi possível reproduzir o áudio Fish Audio.");
+    if (currentState === "speaking") setAssistantState("standby");
+    if (speechQueue.length) playNextSpeech();
+    else voiceStopButton.disabled = true;
+  });
+  void player.play().catch(() => {
+    setVoiceStatus("REPRODUÇÃO BLOQUEADA · USE O PLAYER");
+    if (currentState === "speaking") setAssistantState("standby", "Resposta pronta — use o controle de áudio");
+    showToast("A reprodução automática foi bloqueada. Use o controle de áudio da resposta.");
+  });
+}
+
+function enqueueSpeech(url, entry) {
+  const item = {
+    entry,
+    objectUrl: null,
+    ready: false,
+    error: null,
+    cancelled: false,
+    controller: new AbortController(),
+  };
+  speechQueue.push(item);
+  voiceStopButton.disabled = false;
+  if (activeAudio) {
+    setVoiceStatus(`REPRODUZINDO · +${speechQueue.length} NA FILA`, "speaking");
+  } else {
+    setVoiceStatus("CARREGANDO ÁUDIO FISH AUDIO", "generating");
+  }
+  void fetch(url, { cache: "no-store", signal: item.controller.signal })
+    .then((response) => {
+      if (!response.ok) throw new Error(`O servidor respondeu HTTP ${response.status}.`);
+      return response.blob();
+    })
+    .then((blob) => {
+      if (item.cancelled) return;
+      item.objectUrl = URL.createObjectURL(blob);
+      item.ready = true;
+      if (!activeAudio && speechQueue[0] === item) playNextSpeech();
+    })
+    .catch((error) => {
+      if (item.cancelled) return;
+      item.error = error;
+      if (!activeAudio && speechQueue[0] === item) playNextSpeech();
+    });
+}
+
+function stopSpeech() {
+  speechQueue.splice(0).forEach(releaseSpeechItem);
+  if (activeAudio) {
+    activeAudio.pause();
+    activeAudio.remove();
+    if (activeSpeechItem) releaseSpeechItem(activeSpeechItem);
+    activeAudio = null;
+    activeSpeechItem = null;
+  }
+  voiceStopButton.disabled = true;
+  setVoiceStatus("VOZ AUTOMÁTICA ATIVA");
+  if (currentState === "speaking") setAssistantState("standby");
+  if (currentState !== "processing" && currentState !== "listening") setTelemetryActive(false);
 }
 
 function addThinkingIndicator() {
@@ -283,7 +461,7 @@ async function loadSystemStatus() {
     voiceStatus.textContent = status.voice.configured ? "CONFIGURADO" : "OFFLINE";
     voiceStatus.className = `module-status ${status.voice.configured ? "ready" : "unavailable"}`;
     document.querySelector("#voice-orb").classList.toggle("configured", status.voice.configured);
-    document.querySelector("#voice-toggle").disabled = !status.voice.configured;
+    setVoiceStatus(status.voice.configured ? "VOZ AUTOMÁTICA ATIVA" : "FISH AUDIO NÃO CONFIGURADO", status.voice.configured ? "" : "unavailable");
     document.querySelector("#provider-note").textContent = status.ai.configured
       ? "Credenciais presentes no servidor; conexão real será verificada ao enviar um comando."
       : "IA não configurada. O assistente não simula respostas quando o serviço está indisponível.";
@@ -307,7 +485,7 @@ async function loadSystemStatus() {
     }
     document.querySelector("#ai-orb").classList.remove("configured");
     document.querySelector("#voice-orb").classList.remove("configured");
-    document.querySelector("#voice-toggle").disabled = true;
+    setVoiceStatus("FISH AUDIO SEM CONEXÃO", "unavailable");
     showToast(error.message);
   }
 }
@@ -327,35 +505,32 @@ async function submitCommand(message) {
     const response = await fetch("/api/chat", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        message: userMessage,
-        voice: document.querySelector("#voice-toggle").checked,
-      }),
+      body: JSON.stringify({ message: userMessage }),
     });
     const result = await response.json();
     if (!response.ok) throw new Error(result.error || `Falha HTTP ${response.status}`);
-    const assistantEntry = addEntry("J.A.R.V.I.S.", result.answer, {
-      audioUrl: result.audioUrl,
-    });
+    if (typeof result.answer !== "string" || !result.answer.trim()) {
+      throw new Error("O serviço de IA retornou uma resposta vazia.");
+    }
+    const assistantEntry = addEntry("J.A.R.V.I.S.", result.answer);
     setDiagnostic("network-diagnostic", "ok", "RESPOSTA RECEBIDA");
     setServerStatus("RESPOSTA RECEBIDA", "ready");
     pushNotification("RESPOSTA RECEBIDA", "Solicitação processada nesta sessão.", "normal");
     if (result.voiceError) {
+      setVoiceStatus("FISH AUDIO INDISPONÍVEL", "unavailable");
       showToast(result.voiceError);
       pushNotification("SÍNTESE INDISPONÍVEL", result.voiceError, "error");
     }
     if (result.audioUrl) {
-      const player = assistantEntry.querySelector("audio");
-      setAssistantState("speaking");
-      setTelemetryActive(true);
-      void player.play().catch(() => {
-        setAssistantState("standby", "Resposta pronta — use o controle de áudio");
-        setTelemetryActive(false);
-        showToast("A reprodução automática foi bloqueada. Pressione reproduzir no player.");
-      });
+      if (!activeAudio) {
+        setAssistantState("speaking", "Preparando reprodução Fish Audio");
+        setTelemetryActive(true);
+      }
+      enqueueSpeech(result.audioUrl, assistantEntry);
     } else {
-      setAssistantState("standby");
-      setTelemetryActive(false);
+      if (currentState === "processing") setAssistantState("standby");
+      if (!activeAudio) setTelemetryActive(false);
+      if (!result.voiceError) setVoiceStatus("VOZ AUTOMÁTICA ATIVA");
     }
   } catch (error) {
     addEntry("SISTEMA", error.message, { isError: true });
@@ -382,7 +557,6 @@ function initializeSpeechRecognition() {
     microphoneButton.disabled = true;
     microphoneButton.title = "Reconhecimento de fala não é suportado neste navegador.";
     setDiagnostic("mic-diagnostic", "warn", "NÃO SUPORTADO");
-    document.querySelector("#voice-status-text").textContent = "RECONHECIMENTO INDISPONÍVEL";
     return;
   }
   setDiagnostic("mic-diagnostic", "ok", "DISPONÍVEL");
@@ -395,8 +569,6 @@ function initializeSpeechRecognition() {
     microphoneButton.classList.add("listening");
     microphoneButton.setAttribute("aria-pressed", "true");
     microphoneButton.setAttribute("aria-label", "Parar reconhecimento de voz");
-    voiceStatus.classList.add("listening");
-    voiceStatusText.textContent = "OUVINDO — PT-BR";
     setAssistantState("listening");
     setTelemetryActive(true);
     setDiagnostic("mic-diagnostic", "ok", "CAPTANDO");
@@ -431,8 +603,6 @@ function initializeSpeechRecognition() {
     microphoneButton.classList.remove("listening");
     microphoneButton.setAttribute("aria-pressed", "false");
     microphoneButton.setAttribute("aria-label", "Iniciar reconhecimento de voz");
-    voiceStatus.classList.remove("listening");
-    voiceStatusText.textContent = "ENTRADA DE TEXTO ATIVA";
     setTelemetryActive(false);
     if (currentState !== "error") setDiagnostic("mic-diagnostic", "ok", "DISPONÍVEL");
     if (currentState === "listening") setAssistantState("standby");
@@ -440,17 +610,19 @@ function initializeSpeechRecognition() {
 }
 
 function renderWeather(current, daily, place) {
+  const formatValue = (value, suffix) =>
+    Number.isFinite(value) ? `${Math.round(value)}${suffix}` : `--${suffix}`;
   document.querySelector("#weather-value").textContent =
-    `${Math.round(current.temperature_2m)}°`;
+    formatValue(current.temperature_2m, "°");
   document.querySelector("#weather-condition").textContent =
     weatherDescriptions[current.weather_code] ?? "CONDIÇÃO ATUAL";
   document.querySelector("#weather-place").textContent = place;
   document.querySelector("#weather-humidity").textContent =
-    `${current.relative_humidity_2m}%`;
+    formatValue(current.relative_humidity_2m, "%");
   document.querySelector("#weather-wind").textContent =
-    `${Math.round(current.wind_speed_10m)} km/h`;
+    formatValue(current.wind_speed_10m, " km/h");
   document.querySelector("#weather-range").textContent =
-    `${Math.round(daily.temperature_2m_max[0])}° / ${Math.round(daily.temperature_2m_min[0])}°`;
+    `${formatValue(daily.temperature_2m_max?.[0], "°")} / ${formatValue(daily.temperature_2m_min?.[0], "°")}`;
 }
 
 async function lookupWeather(latitude, longitude) {
@@ -460,6 +632,7 @@ async function lookupWeather(latitude, longitude) {
   const place = document.querySelector("#weather-place");
   button.disabled = true;
   button.firstChild.textContent = "CONSULTANDO OPEN-METEO...";
+  place.textContent = "Consultando Open-Meteo...";
   try {
     const params = new URLSearchParams({
       latitude: String(latitude),
@@ -476,8 +649,6 @@ async function lookupWeather(latitude, longitude) {
     }
     const approximatePlace = `${latitude.toFixed(2)}°, ${longitude.toFixed(2)}°`;
     renderWeather(result.current, result.daily, approximatePlace);
-    document.querySelector("#clock-timezone").textContent =
-      (result.timezone ?? Intl.DateTimeFormat().resolvedOptions().timeZone).toUpperCase();
     pushNotification("METEOROLOGIA ATUALIZADA", "Consulta autorizada ao Open-Meteo.");
   } catch (error) {
     place.textContent = "Consulta indisponível";
@@ -492,13 +663,17 @@ async function lookupWeather(latitude, longitude) {
 
 function requestWeather() {
   if (!navigator.geolocation) {
+    document.querySelector("#weather-place").textContent = "Geolocalização indisponível";
     showToast("Este navegador não oferece geolocalização.");
     return;
   }
   const place = document.querySelector("#weather-place");
   place.textContent = "Aguardando autorização do navegador...";
   navigator.geolocation.getCurrentPosition(
-    ({ coords }) => lookupWeather(coords.latitude, coords.longitude),
+    ({ coords }) => {
+      weatherCoordinates = { latitude: coords.latitude, longitude: coords.longitude };
+      void lookupWeather(coords.latitude, coords.longitude);
+    },
     (error) => {
       place.textContent = "Localização não autorizada";
       const message = error.code === error.PERMISSION_DENIED
@@ -568,16 +743,59 @@ microphoneButton.addEventListener("click", () => {
 
 document.querySelector("#weather-request").addEventListener("click", requestWeather);
 
-document.querySelector("#voice-toggle").addEventListener("change", (event) => {
-  if (event.target.checked) {
-    pushNotification("VOZ DE SAÍDA ATIVADA", "Texto das respostas será enviado à Fish Audio.");
+document.querySelector("#calendar-previous").addEventListener("click", () => {
+  displayedCalendarMonth = new Date(Date.UTC(
+    displayedCalendarMonth.getUTCFullYear(),
+    displayedCalendarMonth.getUTCMonth() - 1,
+    1,
+  ));
+  renderCalendar();
+});
+
+document.querySelector("#calendar-next").addEventListener("click", () => {
+  displayedCalendarMonth = new Date(Date.UTC(
+    displayedCalendarMonth.getUTCFullYear(),
+    displayedCalendarMonth.getUTCMonth() + 1,
+    1,
+  ));
+  renderCalendar();
+});
+
+voiceStopButton.addEventListener("click", stopSpeech);
+
+document.addEventListener("keydown", (event) => {
+  if (event.key.toLowerCase() !== "f" || event.altKey || event.ctrlKey || event.metaKey) return;
+  const target = event.target;
+  if (
+    target instanceof HTMLElement
+    && (target.isContentEditable || target.matches("input, textarea, select"))
+  ) return;
+  const coreWrap = document.querySelector(".core-wrap");
+  if (!coreWrap) return;
+  event.preventDefault();
+  const fullscreenRequest = document.fullscreenElement === coreWrap
+    ? document.exitFullscreen()
+    : coreWrap.requestFullscreen?.();
+  if (!fullscreenRequest) {
+    showToast("O modo ecrã inteiro não é suportado neste ambiente.");
+    return;
   }
+  void fullscreenRequest.catch((error) => {
+    showToast(`Não foi possível ativar o ecrã inteiro: ${error.message}`);
+  });
+});
+
+document.addEventListener("fullscreenchange", () => {
+  const isFullscreen = document.fullscreenElement === document.querySelector(".core-wrap");
+  document.querySelector("#core-coordinates").textContent =
+    isFullscreen ? "ECRÃ INTEIRO · F / ESC" : "PROJEÇÃO TRIDIMENSIONAL";
 });
 
 document.querySelector("#clear-conversation").addEventListener("click", async () => {
   try {
     const response = await fetch("/api/reset", { method: "POST" });
     if (!response.ok) throw new Error("Servidor não confirmou a limpeza da conversa.");
+    stopSpeech();
     feed.replaceChildren();
     const empty = document.createElement("p");
     empty.className = "empty-state";
@@ -597,6 +815,11 @@ initializeSpeechRecognition();
 renderCalendar();
 updateClock();
 window.setInterval(updateClock, 1000);
+window.setInterval(() => {
+  if (weatherCoordinates && !document.hidden) {
+    void lookupWeather(weatherCoordinates.latitude, weatherCoordinates.longitude);
+  }
+}, 15 * 60 * 1000);
 setupPrivacyDialog();
 initializeBootSequence();
 void loadSystemStatus();

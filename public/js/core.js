@@ -9,8 +9,9 @@ const STATE_COLORS = {
 };
 
 const CORE_COMPOSITION_RADIUS = 3.45;
+const CORE_ZOOM_LIMITS = { min: 0.72, max: 1.4 };
 
-function makeParticleField(count = 950) {
+function makeParticleField(count = 1250) {
   const positions = new Float32Array(count * 3);
   const colors = new Float32Array(count * 3);
   const color = new THREE.Color();
@@ -189,6 +190,28 @@ export function createHolographicCore(canvas) {
   );
   core.add(glow);
 
+  const plasma = new THREE.Mesh(
+    new THREE.SphereGeometry(0.2, 32, 24),
+    new THREE.MeshBasicMaterial({
+      color: 0xffe8b8,
+      transparent: true,
+      opacity: 0.72,
+      blending: THREE.AdditiveBlending,
+    }),
+  );
+  core.add(plasma);
+  const plasmaShell = new THREE.Mesh(
+    new THREE.SphereGeometry(0.34, 24, 18),
+    new THREE.MeshBasicMaterial({
+      color: 0xffc66d,
+      transparent: true,
+      opacity: 0.13,
+      wireframe: true,
+      blending: THREE.AdditiveBlending,
+    }),
+  );
+  core.add(plasmaShell);
+
   const rings = [];
   [
     { radius: 1.48, x: 0.18, y: 0.14, speed: 0.12, opacity: 0.52 },
@@ -208,7 +231,12 @@ export function createHolographicCore(canvas) {
     ring.add(line);
     ring.rotation.set(config.x, config.y, index * 0.36);
     core.add(ring);
-    rings.push({ group: ring, speed: config.speed });
+    rings.push({
+      group: ring,
+      speed: config.speed,
+      baseX: config.x,
+      baseY: config.y,
+    });
   });
 
   [
@@ -226,7 +254,13 @@ export function createHolographicCore(canvas) {
     ));
     ring.rotation.set(config.x, config.y, 0);
     core.add(ring);
-    rings.push({ group: ring, speed: config.speed, responsive: true });
+    rings.push({
+      group: ring,
+      speed: config.speed,
+      responsive: true,
+      baseX: config.x,
+      baseY: config.y,
+    });
   });
 
   const orbitMarkers = new THREE.Group();
@@ -319,7 +353,28 @@ export function createHolographicCore(canvas) {
 
   let state = "standby";
   let needsRender = true;
+  let zoomScale = 1;
+  let pointerX = 0;
+  let pointerY = 0;
+  let pointerTargetX = 0;
+  let pointerTargetY = 0;
+  let coreRotationY = 0;
   const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const pointerArea = canvas.parentElement;
+  const handlePointerMove = (event) => {
+    if (event.pointerType !== "mouse" || reducedMotion) return;
+    const bounds = pointerArea.getBoundingClientRect();
+    pointerTargetX = THREE.MathUtils.clamp(((event.clientX - bounds.left) / bounds.width) * 2 - 1, -1, 1);
+    pointerTargetY = THREE.MathUtils.clamp(((event.clientY - bounds.top) / bounds.height) * 2 - 1, -1, 1);
+  };
+  const resetPointer = (event) => {
+    if (event.pointerType === "mouse") {
+      pointerTargetX = 0;
+      pointerTargetY = 0;
+    }
+  };
+  pointerArea.addEventListener("pointermove", handlePointerMove);
+  pointerArea.addEventListener("pointerleave", resetPointer);
   const updateCamera = (width, height) => {
     const aspect = width / height;
     camera.aspect = aspect;
@@ -349,6 +404,7 @@ export function createHolographicCore(canvas) {
   const targetColor = new THREE.Color();
   const renderReducedMotionFrame = () => {
     if (!needsRender) return;
+    core.scale.setScalar(zoomScale);
     targetColor.setHex(STATE_COLORS[state] ?? STATE_COLORS.standby);
     coreSphere.material.color.copy(targetColor);
     innerSphere.material.color.copy(targetColor);
@@ -365,6 +421,9 @@ export function createHolographicCore(canvas) {
     if (document.hidden) return;
     const delta = Math.min(clock.getDelta(), 0.04);
     const elapsed = clock.elapsedTime;
+    const pointerEase = 1 - Math.exp(-delta * 4.5);
+    pointerX += (pointerTargetX - pointerX) * pointerEase;
+    pointerY += (pointerTargetY - pointerY) * pointerEase;
     if (reducedMotion) {
       renderReducedMotionFrame();
       return;
@@ -375,17 +434,27 @@ export function createHolographicCore(canvas) {
     coreSphere.material.color.lerp(targetColor, Math.min(1, delta * 3.2));
     innerSphere.material.color.lerp(targetColor, Math.min(1, delta * 2));
     glow.material.color.lerp(targetColor, Math.min(1, delta * 2.5));
-    rings.forEach(({ group, speed }, index) => {
+    rings.forEach(({ group, speed, baseX, baseY }, index) => {
       group.rotation.z += delta * speed * multiplier;
-      if (!reducedMotion) group.rotation.x += delta * Math.sin(elapsed * 0.18 + index) * 0.016 * multiplier;
+      group.rotation.x = baseX + Math.sin(elapsed * 0.18 + index) * 0.016 * multiplier + pointerY * (0.025 + index * 0.004);
+      group.rotation.y = baseY + pointerX * (0.025 + index * 0.004);
     });
-    core.rotation.y += delta * (state === "processing" ? 0.16 : 0.045);
-    core.rotation.x = Math.sin(elapsed * 0.27) * 0.075;
+    coreRotationY += delta * (state === "processing" ? 0.16 : 0.045);
+    core.rotation.y = coreRotationY + pointerX * 0.12;
+    core.rotation.x = Math.sin(elapsed * 0.27) * 0.075 + pointerY * 0.09;
     const pulse = 1 + Math.sin(elapsed * (active ? 3.4 : 1.15)) * (active ? 0.035 : 0.012);
-    core.scale.setScalar(pulse);
+    core.scale.setScalar(zoomScale * pulse);
+    plasma.scale.setScalar(0.92 + Math.sin(elapsed * (active ? 2.8 : 1.2)) * (active ? 0.1 : 0.035));
+    plasma.material.opacity = active ? 0.8 : 0.64;
+    plasmaShell.rotation.y = elapsed * 0.12;
+    plasmaShell.rotation.x = Math.sin(elapsed * 0.16) * 0.12;
     glow.material.opacity = state === "error" ? 0.18 : active ? 0.16 : 0.085;
     particles.rotation.y += delta * (state === "processing" ? 0.12 : 0.027);
     particles.rotation.x = Math.sin(elapsed * 0.11) * 0.08;
+    particles.position.x = pointerX * 0.11;
+    particles.position.y = -pointerY * 0.08;
+    orbitalParticles.points.position.x = pointerX * 0.045;
+    orbitalParticles.points.position.y = -pointerY * 0.04;
     orbitalParticles.update(elapsed, state === "processing" ? 1.9 : active ? 1.25 : 0.72);
 
     energyRings.forEach((ring, index) => {
@@ -424,6 +493,8 @@ export function createHolographicCore(canvas) {
     destroy() {
       renderer.setAnimationLoop(null);
       resizeObserver.disconnect();
+      pointerArea.removeEventListener("pointermove", handlePointerMove);
+      pointerArea.removeEventListener("pointerleave", resetPointer);
       document.removeEventListener("visibilitychange", handleVisibilityChange);
       scene.traverse((object) => {
         object.geometry?.dispose();
@@ -431,6 +502,11 @@ export function createHolographicCore(canvas) {
         else object.material?.dispose();
       });
       renderer.dispose();
+    },
+    setZoom(nextScale) {
+      zoomScale = THREE.MathUtils.clamp(nextScale, CORE_ZOOM_LIMITS.min, CORE_ZOOM_LIMITS.max);
+      needsRender = true;
+      if (reducedMotion && !document.hidden) renderReducedMotionFrame();
     },
   };
 }

@@ -50,6 +50,9 @@ test("serves the HUD assets and truthful status without secrets", async () => {
     const page = await pageResponse.text();
     assert.match(page, /NÚCLEO DE INTELIGÊNCIA/);
     assert.match(page, /VISUALIZAÇÃO SIMULADA/);
+    assert.match(page, /reactor-mark brand-symbol/);
+    assert.match(page, /voice-stop-button/);
+    assert.doesNotMatch(page, /voice-toggle|FALAR RESPOSTAS/);
     assert.doesNotMatch(page, /98\.7|36\.8°C/);
     assert.equal(styleResponse.status, 200);
     assert.match(styleResponse.headers.get("content-type"), /text\/css/);
@@ -85,16 +88,21 @@ test("chat sends context only in memory and reset clears it", async () => {
     requests.push({ message, history, settings });
     return `Resposta a ${message}`;
   };
-  await withServer({ env: TEST_ENV, gemini }, async (baseUrl) => {
+  await withServer({
+    env: TEST_ENV,
+    gemini,
+    speech: async () => "/api/audio/context-test",
+  }, async (baseUrl) => {
     await resetConversation(baseUrl);
     const first = await fetch(`${baseUrl}/api/chat`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ message: "Olá", voice: false }),
+      body: JSON.stringify({ message: "Olá" }),
     });
     assert.deepEqual(await first.json(), {
       answer: "Resposta a Olá",
-      state: "standby",
+      state: "speaking",
+      audioUrl: "/api/audio/context-test",
     });
     assert.equal(requests[0].history.length, 0);
     assert.equal(requests[0].settings.aiKey, TEST_ENV.AI_API_KEY);
@@ -102,7 +110,7 @@ test("chat sends context only in memory and reset clears it", async () => {
     await fetch(`${baseUrl}/api/chat`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ message: "Como vai?", voice: false }),
+      body: JSON.stringify({ message: "Como vai?" }),
     });
     assert.equal(requests[1].history.length, 2);
 
@@ -111,13 +119,13 @@ test("chat sends context only in memory and reset clears it", async () => {
     await fetch(`${baseUrl}/api/chat`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ message: "Nova conversa", voice: false }),
+      body: JSON.stringify({ message: "Nova conversa" }),
     });
     assert.equal(requests[2].history.length, 0);
   });
 });
 
-test("voice can be requested while its API key stays server-side", async () => {
+test("Fish Audio synthesis runs automatically while its API key stays server-side", async () => {
   const speechCalls = [];
   await withServer(
     {
@@ -133,7 +141,7 @@ test("voice can be requested while its API key stays server-side", async () => {
       const response = await fetch(`${baseUrl}/api/chat`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ message: "Fale comigo", voice: true }),
+        body: JSON.stringify({ message: "Fale comigo" }),
       });
       assert.deepEqual(await response.json(), {
         answer: "Olá, estou ouvindo.",
@@ -143,6 +151,57 @@ test("voice can be requested while its API key stays server-side", async () => {
       assert.equal(speechCalls[0].text, "Olá, estou ouvindo.");
       assert.equal(speechCalls[0].apiKey, TEST_ENV.FISH_AUDIO_API_KEY);
       assert.equal(response.headers.get("content-security-policy")?.includes("unsafe-inline"), false);
+    },
+  );
+});
+
+test("Fish Audio failure keeps the real text reply and exposes the synthesis error", async () => {
+  await withServer(
+    {
+      env: { AI_PROVIDER: "Gemini", AI_API_KEY: "test-key" },
+      gemini: async () => "Resposta disponível.",
+      speech: async () => {
+        throw new Error("Fish Audio não está configurado.");
+      },
+    },
+    async (baseUrl) => {
+      await resetConversation(baseUrl);
+      const response = await fetch(`${baseUrl}/api/chat`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message: "Responda" }),
+      });
+      assert.equal(response.status, 200);
+      assert.deepEqual(await response.json(), {
+        answer: "Resposta disponível.",
+        state: "standby",
+        voiceError: "Resposta recebida; não foi possível gerar voz: Fish Audio não está configurado.",
+      });
+    },
+  );
+});
+
+test("empty AI responses are rejected instead of sent to speech synthesis", async () => {
+  let speechCalled = false;
+  await withServer(
+    {
+      env: TEST_ENV,
+      gemini: async () => "   ",
+      speech: async () => {
+        speechCalled = true;
+        return "/api/audio/unused";
+      },
+    },
+    async (baseUrl) => {
+      await resetConversation(baseUrl);
+      const response = await fetch(`${baseUrl}/api/chat`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message: "Responda" }),
+      });
+      assert.equal(response.status, 502);
+      assert.match((await response.json()).error, /resposta sem texto/);
+      assert.equal(speechCalled, false);
     },
   );
 });
