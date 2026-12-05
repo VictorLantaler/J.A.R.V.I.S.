@@ -8,9 +8,17 @@
   },
   "scripts": {
     "start": "node server.js",
+    "diagnostics": "node scripts/diagnose-apis.js",
+    "diagnostics:python": ".venv/bin/python scripts/diagnose-fastapi.py",
+    "diagnostics:complete": "npm run diagnostics && npm run diagnostics:python",
+    "report:closeout": ".venv/bin/python scripts/generate-closeout-report.py",
     "start:fastapi": ".venv/bin/python -m uvicorn backend.app.main:app --host 127.0.0.1 --port 8010",
     "test:python": ".venv/bin/python -m unittest discover -s tests",
-    "test:all": "npm test && npm run test:python",
+    "test:pytest": ".venv/bin/python -m pytest -m 'not integration'",
+    "test:integration": ".venv/bin/python -m pytest -m integration --run-live",
+    "test:pytest:all": ".venv/bin/python -m pytest --run-live",
+    "test:complete": "npm test && npm run test:python && npm run test:pytest",
+    "test:all": "npm run test:complete",
     "test": "node --test"
   },
   "dependencies": {

@@ -4,6 +4,7 @@ const app = document.querySelector("#app");
 const feed = document.querySelector("#conversation-feed");
 const commandForm = document.querySelector("#command-form");
 const commandInput = document.querySelector("#command-input");
+const aiMode = document.querySelector("#ai-mode");
 const sendButton = document.querySelector("#send-button");
 const microphoneButton = document.querySelector("#microphone-button");
 const voiceStatus = document.querySelector("#voice-status-label");
@@ -268,14 +269,19 @@ function addEntry(speaker, text, { isError = false } = {}) {
   }).format(new Date());
   entry.append(label, content, timestamp);
 
-  feed.append(entry);
-  feed.scrollTop = feed.scrollHeight;
+  appendConversationEntry(entry);
   if (!isError) {
     messageCount += 1;
     document.querySelector("#message-count").textContent =
       `${String(messageCount).padStart(2, "0")} / VOLÁTIL`;
   }
   return entry;
+}
+
+function appendConversationEntry(entry) {
+  const wasAtBottom = feed.scrollHeight - feed.scrollTop <= feed.clientHeight + 1;
+  feed.append(entry);
+  if (wasAtBottom) feed.scrollTop = feed.scrollHeight;
 }
 
 function setVoiceStatus(message, state = "") {
@@ -322,15 +328,13 @@ function playNextSpeech() {
     if (currentState !== "processing" && currentState !== "listening") setTelemetryActive(false);
     return;
   }
-  const { entry, objectUrl } = item;
+  const { objectUrl } = item;
   const player = document.createElement("audio");
-  player.className = "chat-audio";
-  player.controls = true;
+  player.controls = false;
   player.preload = "none";
   player.src = objectUrl;
   activeAudio = player;
   activeSpeechItem = item;
-  entry.append(player);
   setVoiceStatus(speechQueue.length ? `REPRODUZINDO · +${speechQueue.length} NA FILA` : "REPRODUZINDO RESPOSTA", "speaking");
   voiceStopButton.disabled = false;
   player.addEventListener("play", () => {
@@ -370,15 +374,26 @@ function playNextSpeech() {
     else voiceStopButton.disabled = true;
   });
   void player.play().catch(() => {
-    setVoiceStatus("REPRODUÇÃO BLOQUEADA · USE O PLAYER");
-    if (currentState === "speaking") setAssistantState("standby", "Resposta pronta — use o controle de áudio");
-    showToast("A reprodução automática foi bloqueada. Use o controle de áudio da resposta.");
+    if (player !== activeAudio) return;
+    player.remove();
+    releaseSpeechItem(item);
+    activeAudio = null;
+    activeSpeechItem = null;
+    setVoiceStatus("REPRODUÇÃO BLOQUEADA", "unavailable");
+    if (currentState === "speaking") {
+      setAssistantState("standby", "Resposta em texto — reprodução automática bloqueada");
+    }
+    showToast("O navegador bloqueou a reprodução automática do áudio.");
+    if (speechQueue.length) playNextSpeech();
+    else {
+      voiceStopButton.disabled = true;
+      if (currentState !== "processing" && currentState !== "listening") setTelemetryActive(false);
+    }
   });
 }
 
-function enqueueSpeech(url, entry) {
+function enqueueSpeech(url) {
   const item = {
-    entry,
     objectUrl: null,
     ready: false,
     error: null,
@@ -429,8 +444,7 @@ function addThinkingIndicator() {
   const entry = document.createElement("div");
   entry.className = "thinking-indicator";
   entry.innerHTML = "<i></i><span>PROCESSANDO SOLICITAÇÃO</span>";
-  feed.append(entry);
-  feed.scrollTop = feed.scrollHeight;
+  appendConversationEntry(entry);
   return entry;
 }
 
@@ -490,6 +504,87 @@ async function loadSystemStatus() {
   }
 }
 
+const systemActivitySamples = [];
+
+function setSystemNetworkStatus(status) {
+  const network = document.querySelector("#system-network");
+  const indicator = network.querySelector("i");
+  network.replaceChildren(indicator, document.createTextNode(status));
+  network.classList.toggle("is-online", status === "ONLINE");
+  network.classList.toggle("is-offline", status === "OFFLINE");
+}
+
+function renderSystemActivity(cpuPercent) {
+  const line = document.querySelector("#system-chart-line");
+  const area = document.querySelector("#system-chart-area");
+  const chart = line.closest("svg");
+  if (typeof cpuPercent === "number" && Number.isFinite(cpuPercent)) {
+    systemActivitySamples.push(Math.max(0, Math.min(100, cpuPercent)));
+    if (systemActivitySamples.length > 32) systemActivitySamples.shift();
+  }
+  if (systemActivitySamples.length === 0) {
+    line.setAttribute("d", "");
+    area.setAttribute("d", "");
+    chart.setAttribute("aria-label", "Atividade de CPU; à espera de dados reais");
+    return;
+  }
+
+  const points = systemActivitySamples.map((sample, index) => {
+    const x = systemActivitySamples.length === 1
+      ? 200
+      : (index / (systemActivitySamples.length - 1)) * 200;
+    const y = 26 - (sample / 100) * 22;
+    return `${x.toFixed(1)},${y.toFixed(1)}`;
+  });
+  line.setAttribute("d", `M${points.join(" L")}`);
+  area.setAttribute("d", `M${points[0]} L${points.join(" L")} L200,28 L0,28 Z`);
+  chart.setAttribute(
+    "aria-label",
+    `Histórico real de utilização da CPU: ${systemActivitySamples.at(-1).toFixed(1)} por cento`,
+  );
+}
+
+async function updateSystemMonitor() {
+  const startedAt = performance.now();
+  try {
+    const response = await fetch("/api/system/metrics", {
+      cache: "no-store",
+      signal: AbortSignal.timeout(3000),
+    });
+    if (!response.ok) throw new Error("Métricas indisponíveis.");
+    const metrics = await response.json();
+    const latency = Math.max(0, Math.round(performance.now() - startedAt));
+    const cpuPercent = Number.isFinite(metrics.cpuPercent)
+      ? Math.max(0, Math.min(100, metrics.cpuPercent))
+      : null;
+    const memoryIsValid = Number.isFinite(metrics.memoryUsedBytes)
+      && Number.isFinite(metrics.memoryTotalBytes)
+      && metrics.memoryTotalBytes > 0
+      && metrics.memoryUsedBytes >= 0
+      && metrics.memoryUsedBytes <= metrics.memoryTotalBytes;
+    const memoryUsed = memoryIsValid
+      ? metrics.memoryUsedBytes / (1000 ** 3)
+      : null;
+    const memoryTotal = memoryIsValid
+      ? metrics.memoryTotalBytes / (1000 ** 3)
+      : null;
+
+    document.querySelector("#system-cpu").textContent =
+      cpuPercent === null ? "N/D" : `${cpuPercent.toFixed(1)}%`;
+    document.querySelector("#system-memory").textContent =
+      memoryIsValid ? `${memoryUsed.toFixed(1)} / ${memoryTotal.toFixed(1)} GB` : "N/D";
+    document.querySelector("#system-latency").textContent = `${latency} ms`;
+    setSystemNetworkStatus(metrics.network === "online" ? "ONLINE" : "N/D");
+    renderSystemActivity(cpuPercent);
+  } catch {
+    document.querySelector("#system-cpu").textContent = "N/D";
+    document.querySelector("#system-memory").textContent = "N/D";
+    document.querySelector("#system-latency").textContent = "N/D";
+    setSystemNetworkStatus("OFFLINE");
+    renderSystemActivity(null);
+  }
+}
+
 async function submitCommand(message) {
   const userMessage = message.trim();
   if (!userMessage || sendButton.disabled) return;
@@ -505,7 +600,7 @@ async function submitCommand(message) {
     const response = await fetch("/api/chat", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ message: userMessage }),
+      body: JSON.stringify({ message: userMessage, mode: aiMode.value }),
     });
     const result = await response.json();
     if (!response.ok) throw new Error(result.error || `Falha HTTP ${response.status}`);
@@ -526,7 +621,7 @@ async function submitCommand(message) {
         setAssistantState("speaking", "Preparando reprodução Fish Audio");
         setTelemetryActive(true);
       }
-      enqueueSpeech(result.audioUrl, assistantEntry);
+      enqueueSpeech(result.audioUrl);
     } else {
       if (currentState === "processing") setAssistantState("standby");
       if (!activeAudio) setTelemetryActive(false);
@@ -764,18 +859,25 @@ document.querySelector("#calendar-next").addEventListener("click", () => {
 voiceStopButton.addEventListener("click", stopSpeech);
 
 document.addEventListener("keydown", (event) => {
-  if (event.key.toLowerCase() !== "f" || event.altKey || event.ctrlKey || event.metaKey) return;
+  const key = event.key.toLowerCase();
+  if (!["f", "p"].includes(key) || event.repeat || event.altKey || event.ctrlKey || event.metaKey) return;
   const target = event.target;
   if (
     target instanceof HTMLElement
     && (target.isContentEditable || target.matches("input, textarea, select"))
   ) return;
   const coreWrap = document.querySelector(".core-wrap");
-  if (!coreWrap) return;
+  const fullscreenTarget = key === "p" ? app : coreWrap;
+  if (!fullscreenTarget) return;
   event.preventDefault();
-  const fullscreenRequest = document.fullscreenElement === coreWrap
-    ? document.exitFullscreen()
-    : coreWrap.requestFullscreen?.();
+  let fullscreenRequest;
+  if (document.fullscreenElement === fullscreenTarget) {
+    fullscreenRequest = document.exitFullscreen();
+  } else if (key === "p" && document.fullscreenElement === coreWrap) {
+    fullscreenRequest = document.exitFullscreen().then(() => app.requestFullscreen?.());
+  } else {
+    fullscreenRequest = fullscreenTarget.requestFullscreen?.();
+  }
   if (!fullscreenRequest) {
     showToast("O modo ecrã inteiro não é suportado neste ambiente.");
     return;
@@ -786,9 +888,17 @@ document.addEventListener("keydown", (event) => {
 });
 
 document.addEventListener("fullscreenchange", () => {
-  const isFullscreen = document.fullscreenElement === document.querySelector(".core-wrap");
+  const fullscreenElement = document.fullscreenElement;
+  const isCoreFullscreen = fullscreenElement === document.querySelector(".core-wrap");
+  const isAppFullscreen = fullscreenElement === app;
   document.querySelector("#core-coordinates").textContent =
-    isFullscreen ? "ECRÃ INTEIRO · F / ESC" : "PROJEÇÃO TRIDIMENSIONAL";
+    isCoreFullscreen
+      ? "NÚCLEO EM ECRÃ INTEIRO · F / ESC"
+      : isAppFullscreen
+        ? "INTERFACE EM ECRÃ INTEIRO · P / ESC"
+        : "PROJEÇÃO TRIDIMENSIONAL";
+  document.querySelector(".fullscreen-hint").textContent =
+    isAppFullscreen ? "P / ESC" : "F / ESC";
 });
 
 document.querySelector("#clear-conversation").addEventListener("click", async () => {
@@ -823,3 +933,7 @@ window.setInterval(() => {
 setupPrivacyDialog();
 initializeBootSequence();
 void loadSystemStatus();
+void updateSystemMonitor();
+window.setInterval(() => {
+  if (!document.hidden) void updateSystemMonitor();
+}, 5000);

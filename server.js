@@ -1,9 +1,11 @@
 import crypto from "node:crypto";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import dotenv from "dotenv";
 import express from "express";
+import { answerWithMultiAi } from "./lib/multi-ai.js";
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 dotenv.config({ path: path.join(ROOT, ".env") });
@@ -27,14 +29,49 @@ export class ProviderError extends Error {
   }
 }
 
-function getSettings(env = process.env) {
-  const provider = (env.AI_PROVIDER ?? "").trim();
-  const isGemini = ["gemini", "google gemini"].includes(provider.toLowerCase());
+export function getSettings(env = process.env) {
+  const configuredProvider = (env.AI_PROVIDER ?? "").trim();
+  const isGemini = ["gemini", "google gemini"].includes(configuredProvider.toLowerCase());
+  const geminiKey = env.GEMINI_API_KEY?.trim()
+    || (isGemini ? env.AI_API_KEY?.trim() : "")
+    || "";
+  const deepseekKey = env.DEEPSEEK_API_KEY?.trim() ?? "";
+  const ollamaModel = env.OLLAMA_MODEL?.trim() ?? "";
+  const ollamaUrl = env.OLLAMA_HOST?.trim() || "http://127.0.0.1:11434";
+  const openaiKey = env.OPENAI_API_KEY?.trim() ?? "";
+  const configuredModels = [
+    geminiKey ? ["Gemini", env.GEMINI_MODEL?.trim() || "gemini-4-hydrogen"] : null,
+    deepseekKey ? ["DeepSeek", env.DEEPSEEK_MODEL?.trim() || "deepseek-flash"] : null,
+    ollamaModel ? ["Ollama", ollamaModel] : null,
+    openaiKey ? ["OpenAI", env.OPENAI_MODEL?.trim() || "gpt-6-luna"] : null,
+  ].filter(Boolean);
+  const anySupportedProvider = configuredModels.length > 0;
+  const provider = configuredProvider
+    || (configuredModels.length === 1 ? configuredModels[0][0] : "Multi-IA");
+  const model = configuredModels.length === 1
+    ? configuredModels[0][1]
+    : configuredModels.length > 1
+      ? "múltiplos modelos"
+      : env.GEMINI_MODEL?.trim() || "gemini-4-hydrogen";
   return {
     provider,
-    aiConfigured: isGemini && Boolean(env.AI_API_KEY?.trim()),
-    aiKey: env.AI_API_KEY?.trim() ?? "",
-    model: env.GEMINI_MODEL?.trim() || "gemini-4-hydrogen",
+    aiConfigured: anySupportedProvider,
+    aiKey: geminiKey,
+    model,
+    providers: {
+      gemini: { apiKey: geminiKey, model: env.GEMINI_MODEL?.trim() || "gemini-4-hydrogen" },
+      deepseek: {
+        apiKey: deepseekKey,
+        model: env.DEEPSEEK_MODEL?.trim() || "deepseek-flash",
+        url: "https://api.deepseek.com/chat/completions",
+      },
+      ollama: { model: ollamaModel, url: ollamaUrl },
+      openai: {
+        apiKey: openaiKey,
+        model: env.OPENAI_MODEL?.trim() || "gpt-6-luna",
+        url: "https://api.openai.com/v1/responses",
+      },
+    },
     fishKey: env.FISH_AUDIO_API_KEY?.trim() ?? "",
     voiceId: env.FISH_AUDIO_VOICE_ID?.trim() ?? "",
     fishModel: env.FISH_AUDIO_MODEL?.trim() || "s3-pro-free",
@@ -111,7 +148,7 @@ export async function postJsonWithRetry(
 
 async function askGemini(prompt, history, settings) {
   if (!settings.aiConfigured) {
-    throw new ProviderError("Gemini não está configurado. Confira AI_PROVIDER e AI_API_KEY no .env.", 503);
+    throw new ProviderError("Gemini não está configurado. Confira GEMINI_API_KEY no .env.", 503);
   }
 
   const model = encodeURIComponent(settings.model);
@@ -181,6 +218,26 @@ export function createApp({
 } = {}) {
   const app = express();
   const fastapiUrl = env.JARVIS_FASTAPI_URL?.trim();
+  let previousCpuTimes = null;
+  const readCpuUsage = () => {
+    const currentCpuTimes = os.cpus().map(({ times }) => times);
+    if (!previousCpuTimes || previousCpuTimes.length !== currentCpuTimes.length) {
+      previousCpuTimes = currentCpuTimes;
+      return null;
+    }
+
+    let totalDelta = 0;
+    let idleDelta = 0;
+    currentCpuTimes.forEach((times, index) => {
+      const previous = previousCpuTimes[index];
+      totalDelta += Object.keys(times).reduce((total, key) => total + times[key] - previous[key], 0);
+      idleDelta += times.idle - previous.idle;
+    });
+    previousCpuTimes = currentCpuTimes;
+    return totalDelta > 0
+      ? Math.round(((totalDelta - idleDelta) / totalDelta) * 1000) / 10
+      : null;
+  };
   app.disable("x-powered-by");
   app.use((request, response, next) => {
     response.set({
@@ -195,6 +252,17 @@ export function createApp({
   });
   app.use(express.json({ limit: "16kb", strict: true }));
 
+  app.get("/api/system/metrics", (_request, response) => {
+    const memoryTotalBytes = os.totalmem();
+    const memoryFreeBytes = os.freemem();
+    response.json({
+      cpuPercent: readCpuUsage(),
+      memoryUsedBytes: Math.max(0, memoryTotalBytes - memoryFreeBytes),
+      memoryTotalBytes,
+      network: "online",
+    });
+  });
+
   app.get("/api/status", async (_request, response, next) => {
     if (fastapiUrl) {
       try {
@@ -203,7 +271,27 @@ export function createApp({
           headers: { Accept: "application/json" },
         });
         const body = await upstream.json();
-        response.status(upstream.status).json(body);
+        const settings = getSettings(env);
+        const ai = body.ai ?? {};
+        response.status(upstream.status).json({
+          ...body,
+          ai: {
+            ...ai,
+            provider: settings.aiConfigured ? settings.provider : ai.provider,
+            model: settings.aiConfigured ? settings.model : ai.model,
+            configured: settings.aiConfigured || Boolean(ai.configured),
+            ...(settings.aiConfigured
+              ? {
+                  providers: {
+                    gemini: Boolean(settings.providers.gemini.apiKey),
+                    deepseek: Boolean(settings.providers.deepseek.apiKey),
+                    ollama: Boolean(settings.providers.ollama.model),
+                    openai: Boolean(settings.providers.openai.apiKey),
+                  },
+                }
+              : {}),
+          },
+        });
         return;
       } catch (error) {
         // Continue with the existing local Node.js status as transition fallback.
@@ -215,6 +303,12 @@ export function createApp({
         provider: settings.provider || "Gemini",
         model: settings.model,
         configured: settings.aiConfigured,
+        providers: {
+          gemini: Boolean(settings.providers.gemini.apiKey),
+          deepseek: Boolean(settings.providers.deepseek.apiKey),
+          ollama: Boolean(settings.providers.ollama.model),
+          openai: Boolean(settings.providers.openai.apiKey),
+        },
       },
       voice: {
         provider: "Fish Audio",
@@ -258,6 +352,8 @@ export function createApp({
   });
 
   app.post("/api/reset", async (_request, response, next) => {
+    conversation.length = 0;
+    audioCache.clear();
     if (fastapiUrl) {
       try {
         const upstream = await fetcher(`${fastapiUrl}/api/reset`, {
@@ -274,14 +370,12 @@ export function createApp({
         // Continue with the existing local Node.js reset.
       }
     }
-    conversation.length = 0;
-    audioCache.clear();
     response.json({ cleared: true });
   });
 
   app.post("/api/chat", async (request, response, next) => {
     try {
-      const { message } = request.body ?? {};
+      const { message, mode: requestedMode } = request.body ?? {};
       if (typeof message !== "string" || !message.trim()) {
         response.status(400).json({ error: "Digite uma mensagem antes de enviar." });
         return;
@@ -290,7 +384,12 @@ export function createApp({
         response.status(413).json({ error: "A mensagem deve ter até 4000 caracteres." });
         return;
       }
-      if (fastapiUrl) {
+      const mode = requestedMode ?? "turbo";
+      if (!["turbo", "full-intelligence"].includes(mode)) {
+        response.status(400).json({ error: "Modo inválido. Use turbo ou full-intelligence." });
+        return;
+      }
+      if (fastapiUrl && requestedMode === undefined) {
         try {
           const upstream = await fetcher(`${fastapiUrl}/api/chat`, {
             method: "POST",
@@ -319,11 +418,15 @@ export function createApp({
       }
       const settings = getSettings(env);
       const prompt = message.trim();
-      const generatedAnswer = await gemini(prompt, [...conversation], settings);
-      if (typeof generatedAnswer !== "string" || !generatedAnswer.trim()) {
-        throw new ProviderError("Gemini retornou uma resposta sem texto.");
-      }
-      const answer = generatedAnswer.trim();
+      const generated = await answerWithMultiAi({
+        message: prompt,
+        history: [...conversation],
+        mode,
+        settings,
+        fetcher,
+        gemini,
+      });
+      const answer = generated.answer;
       conversation.push(
         { role: "user", parts: [{ text: prompt }] },
         { role: "model", parts: [{ text: answer }] },
@@ -378,7 +481,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.ar
       console.log(`J.A.R.V.I.S. pronto em ${url}`);
       console.log("O estado de IA reflete configuração local; conexões só são verificadas ao enviar uma mensagem.");
       if (!getSettings().aiConfigured) {
-        console.warn("Gemini não configurado. Adicione AI_PROVIDER e AI_API_KEY ao .env.");
+        console.warn("Nenhum provedor de IA utilizável configurado. Adicione Gemini, DeepSeek ou OpenAI ao .env.");
       }
     });
   }

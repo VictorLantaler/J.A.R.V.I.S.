@@ -1,0 +1,56 @@
+{
+  "test_counts": {
+    "total": 61,
+    "passed": 61,
+    "failed": 0,
+    "skipped": 0,
+    "exit_status": 0
+  },
+  "providers": {
+    "deepseek": {
+      "provider": "deepseek",
+      "status": "not_run",
+      "latency_ms": null,
+      "model": null,
+      "error": null
+    },
+    "openai": {
+      "provider": "openai",
+      "status": "not_run",
+      "latency_ms": null,
+      "model": null,
+      "error": null
+    },
+    "gemini": {
+      "provider": "gemini",
+      "status": "not_run",
+      "latency_ms": null,
+      "model": null,
+      "error": null
+    },
+    "ollama": {
+      "provider": "ollama",
+      "status": "not_run",
+      "latency_ms": null,
+      "model": null,
+      "error": null
+    }
+  },
+  "average_live_latency_ms": null,
+  "errors": [],
+  "corrections": [
+    "Python FastAPI now routes through Gemini, DeepSeek, OpenAI, or local Ollama adapters.",
+    "Provider responses expose the selected provider, reported model, and measured latency."
+  ],
+  "architecture_findings": [
+    "Express remains the default npm runtime and has its own JavaScript provider router; FastAPI is an optional parallel backend with a separate Python router.",
+    "Provider adapter behavior is therefore implemented twice and may drift until one backend is selected as canonical."
+  ],
+  "remaining_corrections": [
+    "Choose a canonical backend or consolidate the Express and FastAPI provider routers to prevent behavior drift.",
+    "Run the opt-in live integrations with approved local credentials to certify provider availability and record real latency/model results."
+  ],
+  "live_tests_enabled": false,
+  "live_tests_executed": false,
+  "live_provider_results": []
+}

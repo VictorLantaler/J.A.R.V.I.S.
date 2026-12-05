@@ -1,6 +1,7 @@
 from fastapi import APIRouter
 
 from backend.app.config import ConfigurationError, load_settings
+from backend.app.services.diagnostics import build_diagnostics
 
 
 router = APIRouter(tags=["status"])
@@ -13,9 +14,15 @@ def get_status() -> dict[str, object]:
     except ConfigurationError:
         return {
             "ai": {
-                "provider": "Gemini",
-                "model": "gemini-4-hydrogen",
+                "provider": "auto",
+                "model": "",
                 "configured": False,
+                "providers": {
+                    "gemini": False,
+                    "deepseek": False,
+                    "openai": False,
+                    "ollama": False,
+                },
             },
             "voice": {
                 "provider": "Fish Audio",
@@ -32,8 +39,12 @@ def get_status() -> dict[str, object]:
     return {
         "ai": {
             "provider": settings.provider,
-            "model": settings.gemini_model,
-            "configured": True,
+            "model": settings.selected_model,
+            "configured": bool(settings.configured_providers),
+            "providers": {
+                provider: settings.is_provider_configured(provider)
+                for provider in ("gemini", "deepseek", "openai", "ollama")
+            },
         },
         "voice": {
             "provider": "Fish Audio",
@@ -42,3 +53,17 @@ def get_status() -> dict[str, object]:
         },
         "connection": "fastapi",
     }
+
+
+@router.get("/api/diagnostics")
+def diagnostics() -> dict[str, object]:
+    try:
+        settings = load_settings(require_provider=False)
+    except ConfigurationError:
+        return {
+            "runtime": {"fastapi": True},
+            "providers": {},
+            "live_connections_tested": False,
+            "configuration": "invalid",
+        }
+    return build_diagnostics(settings)

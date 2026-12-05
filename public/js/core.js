@@ -8,7 +8,9 @@ const STATE_COLORS = {
   error: 0xd57668,
 };
 
-const CORE_COMPOSITION_RADIUS = 3.45;
+const CORE_SCENE_RADIUS = 5.5;
+const CORE_FRAME_MARGIN = 0.9;
+const CORE_BASE_SCALE = 1.2;
 const CORE_ZOOM_LIMITS = { min: 0.72, max: 1.4 };
 
 function makeParticleField(count = 1250) {
@@ -388,8 +390,8 @@ export function createHolographicCore(canvas) {
     const aspect = width / height;
     camera.aspect = aspect;
     const distance =
-      CORE_COMPOSITION_RADIUS /
-      (0.72 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * Math.min(aspect, 1));
+      CORE_SCENE_RADIUS /
+      (CORE_FRAME_MARGIN * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * Math.min(aspect, 1));
     baseCameraDistance = distance;
     camera.position.set(0, 1.8, distance);
     camera.lookAt(0, 0, 0);
@@ -398,17 +400,33 @@ export function createHolographicCore(canvas) {
     });
     camera.updateProjectionMatrix();
   };
-  const resizeObserver = new ResizeObserver((entries) => {
-    const bounds = entries[0].contentRect;
+  const resizeRenderer = () => {
+    const bounds = pointerArea.getBoundingClientRect();
     const width = Math.max(bounds.width, 1);
     const height = Math.max(bounds.height, 1);
+    const pixelRatio = Math.min(window.devicePixelRatio || 1, 1.6);
+    if (renderer.getPixelRatio() !== pixelRatio) renderer.setPixelRatio(pixelRatio);
     renderer.setSize(width, height, false);
     updateCamera(width, height);
     needsRender = true;
-  });
+  };
+  const resizeObserver = new ResizeObserver(resizeRenderer);
+  let resolutionQuery;
+  const watchPixelRatio = () => {
+    resolutionQuery?.removeEventListener("change", handleResolutionChange);
+    resolutionQuery = window.matchMedia(`(resolution: ${window.devicePixelRatio || 1}dppx)`);
+    resolutionQuery.addEventListener("change", handleResolutionChange, { once: true });
+  };
+  const handleResolutionChange = () => {
+    resizeRenderer();
+    watchPixelRatio();
+  };
+  const handleWindowResize = () => resizeRenderer();
+
+  window.addEventListener("resize", handleWindowResize, { passive: true });
+  watchPixelRatio();
   resizeObserver.observe(canvas.parentElement);
-  const initialBounds = canvas.parentElement.getBoundingClientRect();
-  updateCamera(Math.max(initialBounds.width, 1), Math.max(initialBounds.height, 1));
+  resizeRenderer();
 
   const clock = new THREE.Clock();
   const targetColor = new THREE.Color();
@@ -416,7 +434,7 @@ export function createHolographicCore(canvas) {
     if (!needsRender) return;
     camera.position.set(0, 1.8, baseCameraDistance);
     camera.lookAt(0, 0, 0);
-    core.scale.setScalar(zoomScale);
+    core.scale.setScalar(CORE_BASE_SCALE * zoomScale);
     targetColor.setHex(STATE_COLORS[state] ?? STATE_COLORS.standby);
     coreSphere.material.color.copy(targetColor);
     innerSphere.material.color.copy(targetColor);
@@ -463,7 +481,7 @@ export function createHolographicCore(canvas) {
     core.rotation.y = coreRotationY + pointerX * 0.12;
     core.rotation.x = Math.sin(elapsed * 0.27) * 0.075 + pointerY * 0.09;
     const pulse = 1 + Math.sin(elapsed * (active ? 3.4 : 1.15)) * (active ? 0.035 : 0.012);
-    core.scale.setScalar(zoomScale * pulse);
+    core.scale.setScalar(CORE_BASE_SCALE * zoomScale * pulse);
     plasma.scale.setScalar(0.92 + Math.sin(elapsed * (active ? 2.8 : 1.2)) * (active ? 0.1 : 0.035));
     plasma.material.opacity = active ? 0.8 : 0.64;
     plasmaShell.rotation.y = elapsed * 0.12;
@@ -513,6 +531,8 @@ export function createHolographicCore(canvas) {
     destroy() {
       renderer.setAnimationLoop(null);
       resizeObserver.disconnect();
+      window.removeEventListener("resize", handleWindowResize);
+      resolutionQuery?.removeEventListener("change", handleResolutionChange);
       pointerArea.removeEventListener("pointermove", handlePointerMove);
       pointerArea.removeEventListener("pointerleave", resetPointer);
       document.removeEventListener("visibilitychange", handleVisibilityChange);

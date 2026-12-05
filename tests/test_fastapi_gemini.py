@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import io
 import json
-import io
 import tempfile
 import unittest
 from pathlib import Path
@@ -13,9 +12,10 @@ from fastapi.testclient import TestClient
 
 from backend.app.config import ConfigurationError, Settings, load_settings
 from backend.app.main import app
-from backend.app.services.gemini import GeminiClient, ServiceError, post_json, post_json
+from backend.app.services.ai_router import ProviderReply
+from backend.app.services.gemini import GeminiClient, ServiceError, post_json
 from backend.app.services.conversation_store import ConversationStore
-from backend.app.services.fish_audio import FishAudioClient, post_json
+from backend.app.services.fish_audio import FishAudioClient
 
 
 class FastApiAppTests(unittest.TestCase):
@@ -52,20 +52,28 @@ class FastApiAppTests(unittest.TestCase):
                 return_value=settings,
             ),
             patch(
-                "backend.app.api.routes.chat.GeminiClient.ask",
-                return_value="Resposta FastAPI",
+                "backend.app.api.routes.chat.ai_router.route",
+                return_value=ProviderReply(
+                    provider="gemini",
+                    model="test-model",
+                    text="Resposta FastAPI",
+                    latency_ms=1.5,
+                ),
             ),
         ):
             response = self.client.post(
                 "/api/chat",
-                json={"message": "Olá"},
+                json={"message": "Olá", "provider": "gemini"},
             )
 
         self.assertEqual(response.status_code, 200)
         body = response.json()
         self.assertEqual(body["answer"], "Resposta FastAPI")
         self.assertEqual(body["state"], "standby")
-        self.assertIn("conversation_id", body), post_json
+        self.assertEqual(body["provider"], "gemini")
+        self.assertEqual(body["model"], "test-model")
+        self.assertEqual(body["latency_ms"], 1.5)
+        self.assertIn("conversation_id", body)
 
 
 class FastApiSettingsTests(unittest.TestCase):
@@ -78,10 +86,10 @@ class FastApiSettingsTests(unittest.TestCase):
                 'GEMINI_MODEL="test-model"\n',
                 encoding="utf-8",
             )
-            with patch.dict("os.environ", {"AI_API_KEY": "environment-key"}):
+            with patch.dict("os.environ", {"AI_API_KEY": "environment-key"}, clear=True):
                 settings = load_settings(env_file)
 
-        self.assertEqual(settings.provider, "Gemini")
+        self.assertEqual(settings.provider, "gemini")
         self.assertEqual(settings.ai_api_key, "environment-key")
         self.assertEqual(settings.gemini_model, "test-model")
 
@@ -92,7 +100,7 @@ class FastApiSettingsTests(unittest.TestCase):
 
             with self.assertRaisesRegex(
                 ConfigurationError,
-                "AI_API_KEY",
+                "GEMINI_API_KEY/AI_API_KEY",
             ):
                 load_settings(env_file)
 
@@ -152,10 +160,10 @@ class FastApiGeminiTests(unittest.TestCase):
 
         with (
             patch(
-                "backend.app.services.gemini.urlopen",
+                "backend.app.services.provider_http.urlopen",
                 side_effect=[unavailable_response() for _ in range(3)],
             ) as mocked,
-            patch("backend.app.services.gemini.time.sleep") as sleep,
+            patch(            "backend.app.services.provider_http.time.sleep") as sleep,
         ):
             with self.assertRaisesRegex(
                 ServiceError,

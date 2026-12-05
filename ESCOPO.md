@@ -149,6 +149,80 @@ As fases são incrementais: cada uma deve preservar os critérios das fases ante
 
 **Estado:** implementação e refinamento visual concluídos; testes de backend, regras responsivas, sintaxe e smoke test HTTP passaram. Falta validação visual manual em navegador/dispositivos reais; clima e reconhecimento ainda dependem das permissões e disponibilidade do navegador/rede.
 
+### Extensão — Motor Multi-IA local e remoto
+
+**Estado:** implementação no backend Express; conexões reais dependem de chaves válidas e do serviço Ollama instalado no computador.
+
+- Nesta fase, os únicos provedores de IA suportados são Gemini, DeepSeek, Ollama local e OpenAI; não adicionar outros sem nova decisão de escopo.
+- TURBO consulta em paralelo Gemini, DeepSeek, Ollama local e OpenAI configurados, e utiliza a primeira resposta válida.
+- FULL consulta em paralelo Gemini, DeepSeek e Ollama configurados e sintetiza as respostas disponíveis com OpenAI.
+- Ollama usa o endpoint local `http://127.0.0.1:11434/api/chat`; não requer chave e não aceita hosts remotos nesta integração.
+- O configurador solicita as três chaves externas e o nome de um modelo Ollama já instalado, preservando cópia do `.env` existente e retirando a configuração antiga Meta Llama ativa.
+- O diagnóstico só marca Ollama conectado após uma inferência real; ausência de serviço ou modelo é reportada como erro.
+- Testes automatizados verificam os modos, o contexto local, validação do host e respostas dos provedores usando stubs.
+
+### Fase 4 da migração — Memória e contexto
+
+**Estado:** concluída no backend FastAPI paralelo.
+
+- Histórico e contexto curto continuam persistidos no SQLite existente.
+- O limite padrão enviado ao router é de 20 mensagens.
+- Foi criado `MemoryEngine` para centralizar conversa curta, memória local autorizada, exportação e eliminação.
+- Memórias de longa duração são armazenadas no mesmo SQLite, sem vetores externos nesta etapa.
+- API keys, tokens, palavras-passe e credenciais são rejeitados pela memória.
+- Endpoints preparados: `/api/memory`, `/api/memory/{key}` e `/api/conversations/{id}/export`.
+- Nenhum ficheiro visual ou fluxo Express foi alterado nesta etapa.
+
+### Etapas 5 a 7 da arquitetura — Voz, visão e controlo seguro
+
+**Estado:** implementação paralela concluída no backend FastAPI.
+
+- A síntese de voz reutiliza Fish Audio e reporta configuração sem alegar conexão não testada.
+- Speech-to-Text permanece no navegador através da Web Speech API; nenhuma gravação contínua foi adicionada.
+- A visão aceita imagens JPEG, PNG ou WebP em Base64 e envia análise real ao Gemini quando configurado.
+- A visão valida tamanho (10 MB), MIME e resposta vazia; outros provedores não recebem dados visuais nesta etapa.
+- Computer Control é read-only nesta versão: estado da plataforma, disco, memória, uptime e CPUs locais.
+- A lista de processos apenas expõe PID, nome e estado, sem argumentos, pipes ou execução de comandos.
+- Nenhuma aplicação é aberta, ficheiro é alterado ou processo é terminado pelo backend.
+- Não foram adicionadas operações arbitrárias ou destrutivas.
+
+### Etapas 8 a 10 da arquitetura — Investigação, automação e segurança
+
+**Estado:** implementação paralela concluída no backend FastAPI.
+
+- A investigação aceita apenas URLs HTTP/HTTPS públicas, bloqueia redes privadas e extrai texto HTML com limite de 1 MB.
+- Conteúdo externo é marcado como não confiável e nunca é executado como instrução.
+- Tarefas automatizadas ficam persistidas em SQLite e requerem aprovação explícita antes da execução.
+- A allowlist de automação permite apenas pesquisa pública, estado/processos locais, exportação de memória e consultas de sistema.
+- Não existe execução de shell, abertura de aplicações ou alterações externas arbitrárias nesta etapa.
+- Segurança utiliza níveis 1/2/3, STOP global, retoma explícita e auditoria persistida.
+- Falhas e ações sensíveis são registadas sem incluir API keys ou payloads secretos.
+
+### Etapas 10 a 14 da arquitetura — Segurança, testes e instalação
+
+**Estado:** consolidação concluída no backend paralelo.
+
+- Autorização de operações distingue consulta, confirmação humana e bloqueio.
+- Auditoria local aplica sanitização a credenciais em resultados.
+- STOP global bloqueia tarefas até retoma explícita.
+- Bateria agregada executa Node, unittest e pytest simulados sem chamadas externas.
+- Testes live continuam opt-in e separados.
+- Diagnóstico completo reporta módulos, configuração booleana e estado local sem imprimir API keys.
+- Bootstrap Linux e Windows cria ambiente virtual, instala dependências Node/Python e não altera credenciais.
+- Dependências e limites são documentados no README e no ESCOPO.
+
+### Etapas 15 a 19 — Monitorização, arquitetura e encerramento
+
+**Estado:** consolidação concluída.
+
+- `/api/diagnostics` agrega estado local do runtime, módulos, provedores configurados e STOP sem executar chamadas live.
+- O diagnóstico separa configuração de conexão testada e não cria resultados fictícios.
+- `docs/architecture.md` define runtime principal, FastAPI paralelo, módulos e persistência.
+- `docs/security.md` define níveis, STOP, auditoria e tratamento de credenciais.
+- `docs/development.md` define auditoria, implementação isolada, testes, documentação e aprovação.
+- `scripts/generate-closeout-report.py` gera um relatório sanitizado em `reports/jarvis-closeout.json`.
+- Migração definitiva do Express, testes live e validação visual continuam pendentes, sem serem apresentados como concluídos.
+
 ### Fase 0.4 — Data, hora e lembretes
 
 **Objetivo:** transformar os painéis informativos em capacidades úteis do assistente.

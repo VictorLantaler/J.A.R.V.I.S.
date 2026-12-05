@@ -3,6 +3,7 @@ from __future__ import annotations
 import sqlite3
 import threading
 import uuid
+import json
 from contextlib import closing
 from pathlib import Path
 from typing import Any
@@ -44,6 +45,44 @@ class ConversationStore:
                 );
                 CREATE INDEX IF NOT EXISTS idx_messages_conversation
                     ON messages(conversation_id, created_at);
+                CREATE TABLE IF NOT EXISTS memory_entries (
+                    id TEXT PRIMARY KEY,
+                    scope TEXT NOT NULL,
+                    key TEXT NOT NULL,
+                    value TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL,
+                    UNIQUE(scope, key)
+                );
+                CREATE TABLE IF NOT EXISTS automation_tasks (
+                    id TEXT PRIMARY KEY,
+                    action TEXT NOT NULL,
+                    payload TEXT NOT NULL,
+                    approved INTEGER NOT NULL DEFAULT 0,
+                    enabled INTEGER NOT NULL DEFAULT 1,
+                    next_run TEXT,
+                    last_run TEXT,
+                    status TEXT NOT NULL DEFAULT 'pending',
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS automation_executions (
+                    id TEXT PRIMARY KEY,
+                    task_id TEXT NOT NULL,
+                    result TEXT NOT NULL,
+                    outcome TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    FOREIGN KEY (task_id) REFERENCES automation_tasks(id)
+                        ON DELETE CASCADE
+                );
+                CREATE TABLE IF NOT EXISTS security_audit (
+                    id TEXT PRIMARY KEY,
+                    action TEXT NOT NULL,
+                    level INTEGER NOT NULL,
+                    approved INTEGER NOT NULL,
+                    outcome TEXT NOT NULL,
+                    created_at TEXT NOT NULL
+                );
                 """
             )
 
@@ -148,5 +187,210 @@ class ConversationStore:
                 WHERE archived_at IS NULL
                 ORDER BY updated_at DESC
                 """
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+    def set_memory(
+        self,
+        scope: str,
+        key: str,
+        value: str,
+    ) -> None:
+        with self._lock, closing(self._connect()) as connection, connection:
+            connection.execute(
+                """
+                INSERT INTO memory_entries(id, scope, key, value, created_at, updated_at)
+                VALUES (?, ?, ?, ?, datetime('now'), datetime('now'))
+                ON CONFLICT(scope, key) DO UPDATE SET
+                    value = excluded.value,
+                    updated_at = datetime('now')
+                """,
+                (str(uuid.uuid4()), scope.strip(), key.strip(), value.strip()),
+            )
+
+    def get_memory(self, scope: str, key: str) -> str | None:
+        with self._lock, closing(self._connect()) as connection:
+            row = connection.execute(
+                """
+                SELECT value FROM memory_entries
+                WHERE scope = ? AND key = ?
+                """,
+                (scope.strip(), key.strip()),
+            ).fetchone()
+        return str(row["value"]) if row else None
+
+    def list_memory(self, scope: str) -> list[dict[str, str]]:
+        with self._lock, closing(self._connect()) as connection:
+            rows = connection.execute(
+                """
+                SELECT key, value, created_at, updated_at
+                FROM memory_entries
+                WHERE scope = ?
+                ORDER BY updated_at DESC
+                """,
+                (scope.strip(),),
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+    def delete_memory(self, scope: str, key: str) -> bool:
+        with self._lock, closing(self._connect()) as connection, connection:
+            cursor = connection.execute(
+                "DELETE FROM memory_entries WHERE scope = ? AND key = ?",
+                (scope.strip(), key.strip()),
+            )
+            return cursor.rowcount > 0
+
+    def export_conversation(self, conversation_id: str) -> dict[str, Any]:
+        with self._lock, closing(self._connect()) as connection:
+            conversation = connection.execute(
+                """
+                SELECT id, title, created_at, updated_at
+                FROM conversations
+                WHERE id = ?
+                """,
+                (conversation_id,),
+            ).fetchone()
+            if not conversation:
+                return {}
+            messages = connection.execute(
+                """
+                SELECT role, content, created_at
+                FROM messages
+                WHERE conversation_id = ?
+                ORDER BY created_at ASC, rowid ASC
+                """,
+                (conversation_id,),
+            ).fetchall()
+        return {
+            "conversation": dict(conversation),
+            "messages": [dict(row) for row in messages],
+        }
+
+    def create_automation_task(
+        self,
+        action: str,
+        payload: dict[str, Any],
+        next_run: str | None = None,
+    ) -> str:
+        task_id = str(uuid.uuid4())
+        with self._lock, closing(self._connect()) as connection, connection:
+            connection.execute(
+                """
+                INSERT INTO automation_tasks(
+                    id, action, payload, approved, enabled, next_run,
+                    last_run, status, created_at, updated_at
+                )
+                VALUES (?, ?, ?, 0, 1, ?, NULL, 'pending', datetime('now'), datetime('now'))
+                """,
+                (task_id, action, json.dumps(payload, ensure_ascii=False), next_run),
+            )
+        return task_id
+
+    def approve_automation_task(self, task_id: str) -> bool:
+        with self._lock, closing(self._connect()) as connection, connection:
+            cursor = connection.execute(
+                """
+                UPDATE automation_tasks
+                SET approved=1, status='approved', updated_at=datetime('now')
+                WHERE id=? AND enabled=1
+                """,
+                (task_id,),
+            )
+            return cursor.rowcount > 0
+
+    def cancel_automation_task(self, task_id: str) -> bool:
+        with self._lock, closing(self._connect()) as connection, connection:
+            cursor = connection.execute(
+                """
+                UPDATE automation_tasks
+                SET enabled=0, status='cancelled', updated_at=datetime('now')
+                WHERE id=? AND status!='completed'
+                """,
+                (task_id,),
+            )
+            return cursor.rowcount > 0
+
+    def get_automation_task(self, task_id: str) -> dict[str, Any] | None:
+        with self._lock, closing(self._connect()) as connection:
+            row = connection.execute(
+                "SELECT * FROM automation_tasks WHERE id=?",
+                (task_id,),
+            ).fetchone()
+        if not row:
+            return None
+        task = dict(row)
+        try:
+            task["payload"] = json.loads(str(task["payload"]))
+        except json.JSONDecodeError:
+            task["payload"] = {}
+        return task
+
+    def list_automation_tasks(self) -> list[dict[str, Any]]:
+        with self._lock, closing(self._connect()) as connection:
+            rows = connection.execute(
+                "SELECT * FROM automation_tasks ORDER BY created_at DESC"
+            ).fetchall()
+        tasks: list[dict[str, Any]] = []
+        for row in rows:
+            task = dict(row)
+            try:
+                task["payload"] = json.loads(str(task["payload"]))
+            except json.JSONDecodeError:
+                task["payload"] = {}
+            tasks.append(task)
+        return tasks
+
+    def record_automation_execution(
+        self,
+        task_id: str,
+        result: dict[str, Any],
+        outcome: str,
+    ) -> None:
+        with self._lock, closing(self._connect()) as connection, connection:
+            connection.execute(
+                """
+                INSERT INTO automation_executions(id, task_id, result, outcome, created_at)
+                VALUES (?, ?, ?, ?, datetime('now'))
+                """,
+                (
+                    str(uuid.uuid4()),
+                    task_id,
+                    json.dumps(result, ensure_ascii=False),
+                    outcome,
+                ),
+            )
+            connection.execute(
+                """
+                UPDATE automation_tasks
+                SET last_run=datetime('now'),
+                    status=?,
+                    updated_at=datetime('now')
+                WHERE id=?
+                """,
+                ("completed" if outcome == "success" else "failed", task_id),
+            )
+
+    def record_security_audit(
+        self,
+        action: str,
+        level: int,
+        approved: bool,
+        outcome: str,
+    ) -> None:
+        with self._lock, closing(self._connect()) as connection, connection:
+            connection.execute(
+                """
+                INSERT INTO security_audit(id, action, level, approved, outcome, created_at)
+                VALUES (?, ?, ?, ?, ?, datetime('now'))
+                """,
+                (str(uuid.uuid4()), action, level, int(approved), outcome),
+            )
+
+    def list_security_audit(self, limit: int = 100) -> list[dict[str, Any]]:
+        limit = max(1, min(limit, 1000))
+        with self._lock, closing(self._connect()) as connection:
+            rows = connection.execute(
+                "SELECT * FROM security_audit ORDER BY created_at DESC LIMIT ?",
+                (limit,),
             ).fetchall()
         return [dict(row) for row in rows]

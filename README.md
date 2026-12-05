@@ -5,46 +5,108 @@ Um projeto meu apenas!!!
 
 A aplicação web Node.js/Express e o dashboard Three.js estão na Fase 0.3. A interface foi refinada com uma paleta preto/âmbar mais discreta, painéis e tipografia mais legíveis, adaptação para telas pequenas e um núcleo 3D com malha esférica, anéis inclinados e partículas orbitais que respondem ao estado do assistente. Os fluxos existentes de chat, Fish Audio, microfone, clima opcional, calendário, privacidade e limpeza do contexto foram preservados.
 
-O HUD desktop ocupa a viewport; os painéis laterais permanecem presentes e o núcleo 3D adapta a câmera à área disponível. Há regras específicas para ultrawide/monitores grandes, telas intermédias e dispositivos estreitos. Os estados de serviço indicam configuração e respostas reais; a visualização de atividade é explicitamente simulada, sem percentuais ou temperaturas fictícios. Os testes verificam os breakpoints e a ausência do antigo limite de largura; uma inspeção visual manual em browser ainda está pendente. O próximo incremento planejado é a Fase 0.4: respostas de data/hora e lembretes com confirmação e política de armazenamento definida.
+O HUD desktop ocupa a viewport; os painéis laterais permanecem presentes e o núcleo 3D adapta a câmera à área disponível. Há regras específicas para ultrawide/monitores grandes, telas intermédias e dispositivos estreitos. O painel 08 mostra utilização real de CPU e RAM do host Node.js, latência observada no navegador e estado da ligação local; métricas indisponíveis aparecem como “N/D”. O gráfico de CPU usa amostras reais e a waveform é identificada como visual decorativo. A visualização de atividade da interface continua explicitamente simulada, sem percentuais ou temperaturas fictícios. Os testes verificam os breakpoints e a ausência do antigo limite de largura; uma inspeção visual manual em browser ainda está pendente. O próximo incremento planejado é a Fase 0.4: respostas de data/hora e lembretes com confirmação e política de armazenamento definida.
 
 O documento [ESCOPO.md](./ESCOPO.md) descreve objetivos, entregas, critérios de conclusão, estado e dependências de cada fase, além das decisões ainda pendentes.
 
 ## Configurar e executar no GitHub Codespaces
 
-No terminal do Codespace, na pasta do projeto, execute:
+Por enquanto, o J.A.R.V.I.S. suporta somente Gemini, DeepSeek, Ollama local e OpenAI.
+
+Instalação reproduzível do ambiente Python e Node:
 
 ```bash
-bash configurar.sh
+bash scripts/bootstrap.sh
 ```
 
-O configurador solicita o provedor da API de IA, a chave dessa API, a chave da Fish Audio e o ID da voz. As chaves são digitadas sem aparecer na tela e salvas em `.env`, que está excluído do Git. O arquivo fica em texto simples no ambiente do Codespace; não o compartilhe nem o envie para o repositório.
+No Windows PowerShell:
 
-Se estiver usando Windows com PowerShell fora do Codespaces, também pode executar `.\configurar.ps1`.
+```powershell
+.\scripts\bootstrap.ps1
+```
 
-Instale as dependências do servidor e da cena 3D e inicie a interface web:
+No terminal integrado do VS Code/Codespace, na pasta do projeto, execute:
 
 ```bash
 npm install
+bash configurar.sh
+```
+
+O configurador solicita, uma a uma e sem eco no terminal, as chaves Gemini, DeepSeek e OpenAI, além do nome de um modelo já instalado no Ollama local. Se já existir `.env`, cria uma cópia de segurança antes de atualizar as configurações; a variável antiga `META_LLAMA_API_KEY` é removida do `.env` ativo. O arquivo e a cópia ficam ignorados pelo Git; os scripts restringem as permissões locais do `.env` e do backup. As chaves são guardadas localmente no `.env` e nunca enviadas ao browser. Não partilhe esse arquivo.
+
+No Windows PowerShell, execute `.\configurar.ps1`. Ambos os configuradores executam testes reais de autenticação/inferência depois de gravar; `CONNECTED` só aparece depois de uma resposta válida. `npm run diagnostics` volta a executar os diagnósticos sem mostrar as chaves.
+
+Instale e inicie [Ollama](https://ollama.com/download) neste computador, depois baixe um modelo que caiba na memória disponível. Por exemplo:
+
+```bash
+ollama pull llama3.2:3b
+ollama list
+```
+
+Digite no setup o nome exato apresentado por `ollama list`. Ollama é executado localmente em `http://127.0.0.1:11434`, não precisa de API key e não envia a pergunta a um host remoto. Se o servidor Ollama não estiver ativo ou o modelo não existir localmente, o diagnóstico informa `ERROR`; `CONNECTED` só é mostrado após inferência real.
+
+O Ollama precisa estar instalado e ativo no mesmo ambiente onde o backend Node.js é executado. Ao usar Codespaces, isso significa instalar/executar o Ollama dentro do Codespace; o `localhost` do navegador não é o `localhost` do servidor.
+
+Depois da configuração, inicie a interface web:
+
+```bash
 npm start
 ```
 
 Requer Node.js 18 ou superior.
 
-Abra `http://localhost:3000` (ou a porta encaminhada no Codespaces). Escreva sua mensagem e pressione **Enviar**. As respostas são enviadas automaticamente à Fish Audio quando o serviço está configurado; use o controle do player se a reprodução automática for bloqueada e **Parar áudio** para interromper a fala ou a fila. O microfone usa Web Speech API do navegador em português. Pressione **F** para expandir o núcleo em ecrã inteiro e **Esc** para sair. O calendário permite navegar entre meses e selecionar dias; não há armazenamento de eventos nesta versão. **Limpar** apaga o contexto mantido na memória do processo.
+Abra `http://localhost:3000` (ou a porta encaminhada no Codespaces). Escolha **TURBO** para receber a primeira resposta válida entre os provedores utilizáveis, ou **FULL** para consultar Gemini, DeepSeek e/ou Ollama em paralelo e sintetizar as respostas disponíveis com OpenAI. Se um provedor falhar, os restantes continuam; cada chamada tem timeout próprio. O modo FULL requer chave OpenAI e pelo menos um destes provedores: Gemini, DeepSeek ou Ollama. TURBO consulta em paralelo todos os provedores configurados, incluindo o modelo local Ollama.
+
+As respostas são enviadas à Fish Audio para síntese de voz quando esse serviço está configurado; use **Parar áudio** para interromper a fala ou a fila. O microfone usa Web Speech API do navegador em português. Pressione **F** para expandir o núcleo ou **P** para colocar toda a interface em ecrã inteiro; **Esc** sai do modo ativo. O calendário permite navegar entre meses e selecionar dias; não há armazenamento de eventos nesta versão. **Limpar** apaga o contexto mantido na memória do processo.
 
 O servidor local usa a porta `3000`. Se ela já estiver ocupada, defina `JARVIS_PORT` com outra porta livre. No Codespaces, mantenha a porta encaminhada como **Private**; o servidor não implementa login próprio. O núcleo usa Three.js servido localmente. Para usar a interface de terminal anterior, execute `python jarvis.py --cli`.
 
-**Privacidade:** a interface informa que mensagens digitadas são enviadas ao Google Gemini; respostas são enviadas à Fish Audio para síntese automática quando configurada. O contexto da conversa existe apenas na memória do processo, não é gravado em arquivo e é descartado quando o programa encerra. Não digite senhas ou informações sensíveis. As chaves continuam no `.env` local e não são enviadas ao navegador.
+**Privacidade:** o modo TURBO envia mensagens aos provedores externos configurados (Gemini, DeepSeek e OpenAI) e ao Ollama local. O modo FULL envia as respostas disponíveis à OpenAI para síntese. Respostas podem ser enviadas à Fish Audio para síntese de voz quando configurada. O contexto da conversa existe apenas na memória do processo Express, não é gravado em arquivo e é descartado quando o programa encerra. Não digite senhas ou informações sensíveis. As chaves continuam no `.env` local e não são enviadas ao navegador.
 
-Erros HTTP 503 dos serviços recebem até duas novas tentativas automáticas, com espera crescente. Se o serviço continuar sobrecarregado, a interface mostra o erro final para você tentar novamente mais tarde.
+As chamadas a Gemini e Fish Audio ainda podem repetir erros HTTP 503 até duas vezes, com espera crescente. DeepSeek, Ollama e OpenAI têm timeout individual; no modo TURBO, a falha de um modelo não bloqueia os demais.
 
-Os modelos podem ser personalizados no `.env` com `GEMINI_MODEL` e `FISH_AUDIO_MODEL`; os padrões são `gemini-4-hydrogen` e `s3-pro-free`.
+Os modelos podem ser personalizados no `.env` com `GEMINI_MODEL`, `DEEPSEEK_MODEL`, `OLLAMA_MODEL`, `OPENAI_MODEL` e `FISH_AUDIO_MODEL`; `OLLAMA_HOST` pode ser ajustado para outro endereço loopback. Os padrões dos demais provedores são `gemini-4-hydrogen`, `deepseek-flash`, `gpt-6-luna` e `s3-pro-free`.
+
+## Testes Python do router de IA
+
+O backend FastAPI oferece encaminhamento `auto` (round-robin com fallback) e seleção explícita por `provider`: `gemini`, `deepseek`, `openai` ou `ollama`. As respostas informam o provedor utilizado, o modelo devolvido pelo serviço quando disponível e a latência observada.
+
+**Nota arquitetural:** `npm start` continua iniciando Express, com router JavaScript próprio; FastAPI é iniciado separadamente com `npm run start:fastapi`. Ambos suportam os mesmos quatro provedores, mas são implementações independentes e podem divergir. Os testes pytest abaixo exercitam o router Python/FastAPI; `npm test` continua cobrindo o Express.
+
+Instale as dependências de teste no ambiente virtual:
+
+```bash
+.venv/bin/python -m pip install -e '.[test]'
+```
+
+Os testes simulados nunca chamam fornecedores externos:
+
+```bash
+.venv/bin/python -m pytest -m 'not integration'
+```
+
+Os testes live são separados e só executam quando `--run-live` é passado explicitamente. Configura as chaves no `.env`; Ollama precisa estar ativo no mesmo host do backend e o modelo configurado tem de estar descarregado:
+
+```bash
+.venv/bin/python -m pytest -m integration --run-live
+```
+
+Para executar ambos:
+
+```bash
+.venv/bin/python -m pytest --run-live
+```
+
+Cada execução escreve um relatório sanitizado em `reports/ai-router-test-report.json`, com contagem de testes, estado individual dos quatro provedores, modelos, latências, erros e correções. Sem chaves ou Ollama ativo, os testes live ficam explicitamente como não configurados/falhados; nunca são contados como sucesso simulado.
 
 Para executar os testes do backend Node.js e da versão Python anterior:
 
 ```bash
 npm test
 python -m unittest discover -s tests
+npm run test:pytest
+npm run diagnostics:complete
+npm run test:complete
 ```
 
 ## Backend FastAPI paralelo
@@ -64,7 +126,33 @@ Endpoints disponíveis:
 - `GET /api/conversations`
 - `POST /api/conversations`
 - `POST /api/conversations/{conversation_id}/reset`
+- `GET /api/conversations/{conversation_id}/export`
+- `GET /api/memory`
+- `POST /api/memory`
+- `DELETE /api/memory/{key}`
 - `GET /api/audio/{audio_id}`
+- `GET /api/voice/status`
+- `POST /api/voice/synthesize`
+- `POST /api/vision/analyze`
+- `GET /api/system/status`
+- `GET /api/system/processes?limit=25`
+- `POST /api/research/fetch`
+- `GET /api/automation/tasks`
+- `POST /api/automation/tasks`
+- `POST /api/automation/tasks/{task_id}/approve`
+- `POST /api/automation/tasks/{task_id}/run`
+- `POST /api/automation/tasks/{task_id}/cancel`
+- `GET /api/security/status`
+- `POST /api/security/stop`
+- `POST /api/security/resume`
+- `GET /api/security/audit`
+- `GET /api/diagnostics`
+
+Documentação da arquitetura:
+
+- [Arquitetura](docs/architecture.md)
+- [Segurança](docs/security.md)
+- [Metodologia](docs/development.md)
 
 Para integrar opcionalmente o Express ao FastAPI sem alterar o HUD, defina `JARVIS_FASTAPI_URL=http://127.0.0.1:8010` no ambiente. Sem esta variável, o Express continuará usando o backend atual em memória.
 

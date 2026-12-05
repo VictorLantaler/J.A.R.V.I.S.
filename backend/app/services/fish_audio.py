@@ -1,12 +1,11 @@
 from __future__ import annotations
 
-import tempfile
 import threading
 import uuid
 from pathlib import Path
 
 from backend.app.config import Settings
-from backend.app.services.gemini import ServiceError, post_json
+from backend.app.services.provider_http import ServiceError, post_json
 
 
 class FishAudioClient:
@@ -44,6 +43,7 @@ class FishAudioClient:
                 "model": self._settings.fish_audio_model,
             },
             "Fish Audio",
+            secret=self._settings.fish_audio_api_key,
         )
         if not audio:
             raise ServiceError("Fish Audio retornou um áudio vazio.")

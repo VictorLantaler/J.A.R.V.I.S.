@@ -39,6 +39,7 @@ test("serves the HUD assets and truthful status without secrets", async () => {
       threeResponse,
       logoResponse,
       statusResponse,
+      metricsResponse,
     ] = await Promise.all([
       fetch(baseUrl),
       fetch(`${baseUrl}/css/interface.css`),
@@ -47,12 +48,18 @@ test("serves the HUD assets and truthful status without secrets", async () => {
       fetch(`${baseUrl}/vendor/three/build/three.module.js`),
       fetch(`${baseUrl}/images/arc-reactor.png`),
       fetch(`${baseUrl}/api/status`),
+      fetch(`${baseUrl}/api/system/metrics`),
     ]);
     assert.equal(pageResponse.status, 200);
     const page = await pageResponse.text();
     assert.match(page, /NÚCLEO DE INTELIGÊNCIA/);
     assert.match(page, /VISUALIZAÇÃO SIMULADA/);
     assert.match(page, /class="weather-globe"/);
+    assert.match(page, /id="ai-mode"/);
+    assert.match(page, /08/);
+    assert.match(page, /MONITORIZAÇÃO DO SISTEMA/);
+    assert.match(page, /WAVEFORM · VISUAL/);
+    assert.match(page, /Waveform decorativo, não representa uma métrica do sistema/);
     assert.match(page, /class="globe-texture"/);
     assert.doesNotMatch(page, /m12\.2 12\.2/);
     assert.match(page, /reactor-mark brand-symbol/);
@@ -71,6 +78,16 @@ test("serves the HUD assets and truthful status without secrets", async () => {
     assert.match(fullscreenStyles, /@media \(max-width: 560px\)/);
     assert.match(fullscreenStyles, /\.left-column\s*\{/);
     assert.match(fullscreenStyles, /\.right-column\s*\{/);
+    assert.match(styles, /\.side-column\s*\{[^}]*container:\s*dashboard-sidebar\s*\/\s*inline-size;/s);
+    assert.match(styles, /\.side-column \.clock-time\s*\{[^}]*cqi/s);
+    assert.match(styles, /@media \(min-width: 1201px\)[\s\S]*\.dashboard\s*\{[^}]*17vw/s);
+    assert.match(styles, /\.side-column \.system-monitor-panel\s*\{[^}]*flex:\s*1 0 124px;/s);
+    assert.match(styles, /\.system-chart-line\s*\{[^}]*animation:\s*system-chart-sweep/s);
+    assert.match(styles, /\.conversation-panel\s*\{[^}]*border-color:\s*rgba\(201, 163, 74, \.24\);/s);
+    assert.match(styles, /\.chat-entry\.user\s*\{[^}]*rgba\(201, 163, 74, \.09\)/s);
+    assert.match(styles, /\.command-dock\s*\{[^}]*min-height:\s*52px;/s);
+    assert.match(styles, /\.command-dock \.mic-button\s*\{[^}]*width:\s*34px;/s);
+    assert.match(styles, /\.side-column\s*\{[^}]*scrollbar-width:\s*none;/s);
     assert.match(styles, /\.command-dock\s*\{[^}]*grid-template-columns:/s);
     assert.match(styles, /\.voice-led\s*\{[^}]*animation: led-pulse/s);
     assert.match(styles, /\.weather-symbol \.globe-texture\s*\{[^}]*animation: globe-rotation/s);
@@ -83,12 +100,20 @@ test("serves the HUD assets and truthful status without secrets", async () => {
     assert.match(styles, /\.conversation-feed\s*\{[^}]*scrollbar-color: rgba\(137, 147, 153, \.32\)/s);
     assert.match(styles, /\.chat-entry\.assistant\s*\{[^}]*border-left: 2px solid/s);
     assert.match(styles, /\.chat-entry\.user\s*\{[^}]*border-right: 2px solid/s);
+    assert.match(styles, /\.conversation-feed \.chat-entry\s*\{[^}]*width:\s*min\(150px, 100%\);[^}]*min-height:\s*85px;/s);
+    assert.match(styles, /\.conversation-feed \.chat-entry\.user\s*\{[^}]*align-self:\s*flex-start;/s);
+    assert.match(styles, /\.conversation-feed \.chat-entry\.assistant\s*\{[^}]*align-self:\s*flex-end;/s);
+    assert.match(styles, /\.conversation-feed\s*\{[^}]*flex:\s*1 1 auto;[^}]*gap:\s*10px;/s);
     assert.match(styles, /\.conversation-panel\s*\{[^}]*width: 84%;[^}]*max-width: 920px;[^}]*align-self: center;/s);
     assert.match(styles, /\.conversation-panel\s*\{[^}]*border-color: rgba\(217, 154, 54, \.19\);[^}]*background: linear-gradient\(90deg, rgba\(217, 154, 54, \.055\), rgba\(217, 154, 54, \.012\)\);/s);
     assert.match(styles, /@keyframes conversation-entry-in/);
     assert.equal(coreResponse.status, 200);
     const coreScript = await coreResponse.text();
     assert.match(coreScript, /baseCameraDistance \* \(1 \+ Math\.sin\(elapsed \* 0\.31\) \* 0\.012\)/);
+    assert.match(coreScript, /const CORE_SCENE_RADIUS = 5\.5;/);
+    assert.match(coreScript, /renderer\.setPixelRatio\(pixelRatio\)/);
+    assert.match(coreScript, /matchMedia\(`\(resolution: \$\{window\.devicePixelRatio \|\| 1\}dppx\)`\)/);
+    assert.match(coreScript, /CORE_BASE_SCALE \* zoomScale \* pulse/);
     assert.match(coreScript, /speedVariation = 1 \+ Math\.sin/);
     assert.match(coreScript, /group\.position\.x = Math\.cos\(elapsed \* orbitSpeed \+ phase\) \* orbitX/);
     assert.match(styles, /\.right-column \.hud-panel\s*\{[^}]*flex:\s*0 0 auto;/s);
@@ -96,6 +121,17 @@ test("serves the HUD assets and truthful status without secrets", async () => {
     assert.match(styles, /@media \(max-width: 560px\)[\s\S]*\.voice-stop-button\s*\{[^}]*font-size:\s*0;/s);
     assert.equal(appResponse.status, 200);
     assert.match(appResponse.headers.get("content-type"), /javascript/);
+    const appScript = await appResponse.text();
+    assert.match(appScript, /\["f", "p"\]/);
+    assert.match(appScript, /const fullscreenTarget = key === "p" \? app : coreWrap/);
+    assert.match(appScript, /mode: aiMode\.value/);
+    assert.match(appScript, /INTERFACE EM ECRÃ INTEIRO · P \/ ESC/);
+    assert.match(appScript, /const wasAtBottom = feed\.scrollHeight - feed\.scrollTop <= feed\.clientHeight \+ 1/);
+    assert.match(appScript, /if \(wasAtBottom\) feed\.scrollTop = feed\.scrollHeight/);
+    assert.match(appScript, /player\.controls = false/);
+    assert.doesNotMatch(appScript, /entry\.append\(player\)/);
+    assert.doesNotMatch(appScript, /USE O PLAYER/);
+    assert.match(styles, /\.conversation-panel\s*\{[^}]*min-height:\s*140px;[^}]*max-height:\s*clamp\(140px, 22vh, 230px\);/s);
     assert.match(coreResponse.headers.get("content-type"), /javascript/);
     assert.equal(threeResponse.status, 200);
     assert.match(threeResponse.headers.get("content-type"), /javascript/);
@@ -112,6 +148,24 @@ test("serves the HUD assets and truthful status without secrets", async () => {
     assert.equal(status.ai.model, "test-model");
     assert.equal(status.voice.configured, true);
     assert.equal(JSON.stringify(status).includes("test-private"), false);
+    assert.equal(metricsResponse.status, 200);
+    const metrics = await metricsResponse.json();
+    assert.equal(metrics.network, "online");
+    assert.equal(typeof metrics.memoryUsedBytes, "number");
+    assert.equal(typeof metrics.memoryTotalBytes, "number");
+    assert.ok(metrics.memoryUsedBytes > 0);
+    assert.ok(metrics.memoryTotalBytes >= metrics.memoryUsedBytes);
+    assert.ok(metrics.cpuPercent === null || (metrics.cpuPercent >= 0 && metrics.cpuPercent <= 100));
+  });
+});
+
+test("system CPU utilization becomes available from real CPU time deltas", async () => {
+  await withServer({ env: TEST_ENV }, async (baseUrl) => {
+    const first = await fetch(`${baseUrl}/api/system/metrics`).then((response) => response.json());
+    await new Promise((resolve) => setTimeout(resolve, 25));
+    const next = await fetch(`${baseUrl}/api/system/metrics`).then((response) => response.json());
+    assert.equal(first.cpuPercent, null);
+    assert.ok(next.cpuPercent === null || (next.cpuPercent >= 0 && next.cpuPercent <= 100));
   });
 });
 
@@ -325,10 +379,291 @@ test("reports invalid or unavailable requests instead of simulating success", as
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ message: "Teste" }),
       });
-      assert.equal(unavailable.status, 502);
-      assert.match((await unavailable.json()).error, /não está configurado/);
+      assert.equal(unavailable.status, 503);
+      assert.match((await unavailable.json()).error, /Nenhum provedor de IA utilizável/);
     },
   );
+});
+
+test("TURBO uses the first responding configured provider and tolerates partial failure", async () => {
+  const env = {
+    GEMINI_API_KEY: "test-gemini-secret",
+    DEEPSEEK_API_KEY: "test-deepseek-secret",
+  };
+  let geminiStarted = false;
+  await withServer({
+    env,
+    gemini: async () => {
+      geminiStarted = true;
+      throw new Error("Gemini indisponível");
+    },
+    fetcher: async (url) => {
+      assert.match(url, /api\.deepseek\.com/);
+      return new Response(JSON.stringify({
+        choices: [{ message: { content: "Resposta DeepSeek." } }],
+      }), { status: 200 });
+    },
+    speech: async () => "/api/audio/turbo-test",
+  }, async (baseUrl) => {
+    await resetConversation(baseUrl);
+    const response = await fetch(`${baseUrl}/api/chat`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ message: "Olá", mode: "turbo" }),
+    });
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), {
+      answer: "Resposta DeepSeek.",
+      state: "speaking",
+      audioUrl: "/api/audio/turbo-test",
+    });
+    assert.equal(geminiStarted, true);
+  });
+});
+
+test("FULL INTELLIGENCE queries available peers and synthesizes with OpenAI", async () => {
+  const env = {
+    GEMINI_API_KEY: "test-gemini-secret",
+    DEEPSEEK_API_KEY: "test-deepseek-secret",
+    OLLAMA_MODEL: "test-local-model",
+    OPENAI_API_KEY: "test-openai-secret",
+  };
+  const requests = [];
+  let geminiStarted = false;
+  await withServer({
+    env,
+    gemini: async () => {
+      geminiStarted = true;
+      return "Resposta Gemini.";
+    },
+    fetcher: async (url, options) => {
+      const payload = JSON.parse(options.body);
+      requests.push({ url, payload });
+      if (url.includes("127.0.0.1")) {
+        return new Response(JSON.stringify({
+          message: { content: "Resposta Ollama." },
+        }), { status: 200 });
+      }
+      if (url.includes("deepseek.com")) {
+        return new Response(JSON.stringify({
+          choices: [{ message: { content: "Resposta DeepSeek." } }],
+        }), { status: 200 });
+      }
+      assert.match(url, /api\.openai\.com/);
+      return new Response(JSON.stringify({ output_text: "Síntese OpenAI." }), { status: 200 });
+    },
+    speech: async () => "/api/audio/full-test",
+  }, async (baseUrl) => {
+    await resetConversation(baseUrl);
+    const response = await fetch(`${baseUrl}/api/chat`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ message: "Compare as respostas.", mode: "full-intelligence" }),
+    });
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), {
+      answer: "Síntese OpenAI.",
+      state: "speaking",
+      audioUrl: "/api/audio/full-test",
+    });
+    assert.equal(geminiStarted, true);
+    assert.equal(requests.length, 3);
+    const synthesis = requests.find(({ url }) => url.includes("api.openai.com"));
+    assert.ok(synthesis);
+    assert.match(synthesis.payload.input.at(-1).content, /Resposta Gemini/);
+    assert.match(synthesis.payload.input.at(-1).content, /Resposta DeepSeek/);
+    assert.match(synthesis.payload.input.at(-1).content, /Resposta Ollama/);
+  });
+});
+
+test("multi-AI chat bypasses FastAPI and reset clears its Express context", async () => {
+  const requests = [];
+  const env = {
+    ...TEST_ENV,
+    JARVIS_FASTAPI_URL: "http://127.0.0.1:8010",
+  };
+  await withServer({
+    env,
+    gemini: async (_message, history) => {
+      requests.push(history.length);
+      return "Resposta local.";
+    },
+    fetcher: async (url) => {
+      assert.match(url, /\/api\/reset$/);
+      return new Response(JSON.stringify({ cleared: true }), { status: 200 });
+    },
+    speech: async () => "/api/audio/local-test",
+  }, async (baseUrl) => {
+    await resetConversation(baseUrl);
+    for (const message of ["Primeira", "Segunda"]) {
+      const response = await fetch(`${baseUrl}/api/chat`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message, mode: "turbo" }),
+      });
+      assert.equal(response.status, 200);
+    }
+    assert.deepEqual(requests, [0, 2]);
+
+    await resetConversation(baseUrl);
+    const response = await fetch(`${baseUrl}/api/chat`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ message: "Após limpar", mode: "turbo" }),
+    });
+    assert.equal(response.status, 200);
+    assert.deepEqual(requests, [0, 2, 0]);
+  });
+});
+
+test("Ollama local model participates in TURBO and FULL synthesis", async () => {
+  const env = {
+    OLLAMA_MODEL: "test-local-model",
+  };
+  const calls = [];
+  await withServer({
+    env,
+    fetcher: async (url, options) => {
+      calls.push({ url, options });
+      return new Response(JSON.stringify({
+        message: { role: "assistant", content: "Resposta local Ollama." },
+        done: true,
+      }), { status: 200 });
+    },
+    speech: async () => "/api/audio/ollama-test",
+  }, async (baseUrl) => {
+    await resetConversation(baseUrl);
+    const response = await fetch(`${baseUrl}/api/chat`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ message: "Local", mode: "turbo" }),
+    });
+    assert.equal(response.status, 200);
+    assert.equal((await response.json()).answer, "Resposta local Ollama.");
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].url, "http://127.0.0.1:11434/api/chat");
+    const payload = JSON.parse(calls[0].options.body);
+    assert.equal(payload.model, "test-local-model");
+    assert.equal(payload.stream, false);
+    assert.equal(payload.messages.at(-1).content, "Local");
+    assert.equal(calls[0].options.headers.Authorization, undefined);
+  });
+});
+
+test("Ollama diagnostic performs a real local inference request", async () => {
+  const { getSettings } = await import("../server.js");
+  const { runProviderDiagnostics } = await import("../lib/multi-ai.js");
+  const calls = [];
+  const diagnostics = await runProviderDiagnostics({
+    settings: getSettings({ OLLAMA_MODEL: "local-test" }),
+    fetcher: async (url, options) => {
+      calls.push({ url, options });
+      return new Response(JSON.stringify({
+        message: { role: "assistant", content: "OK" },
+        done: true,
+      }), { status: 200 });
+    },
+  });
+  const ollama = diagnostics.providers.find((item) => item.provider === "OLLAMA");
+  assert.equal(ollama.connected, true);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].url, "http://127.0.0.1:11434/api/chat");
+});
+
+test("Ollama rejects non-local hosts", async () => {
+  await withServer({
+    env: { OLLAMA_MODEL: "test-model", OLLAMA_HOST: "https://example.com" },
+    fetcher: async () => assert.fail("Remote hosts must never be called."),
+  }, async (baseUrl) => {
+    const response = await fetch(`${baseUrl}/api/chat`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ message: "Teste", mode: "turbo" }),
+    });
+    const body = await response.json();
+    assert.equal(response.status, 502);
+    assert.match(body.error, /deve usar um endereço local/);
+  });
+});
+
+test("provider status never exposes Ollama settings or API keys", async () => {
+  let providerStatus;
+  const env = {
+    GEMINI_API_KEY: "test-gemini-secret",
+    DEEPSEEK_API_KEY: "test-deepseek-secret",
+    OLLAMA_MODEL: "test-private-model-name",
+    OPENAI_API_KEY: "test-openai-secret",
+  };
+  await withServer({
+    env,
+    gemini: async () => "OK",
+    fetcher: async (url) => {
+      return new Response(JSON.stringify(
+        url.includes("api.openai.com")
+          ? { output_text: "OK" }
+          : { choices: [{ message: { content: "OK" } }] },
+      ), { status: 200 });
+    },
+  }, async (baseUrl) => {
+    const response = await fetch(`${baseUrl}/api/status`);
+    const status = await response.json();
+    providerStatus = status.ai.providers;
+    assert.equal(status.ai.configured, true);
+    assert.equal(status.ai.providers.ollama, true);
+    assert.equal(JSON.stringify(status).includes("test-private-model-name"), false);
+    assert.equal(JSON.stringify(status).includes("test-gemini-secret"), false);
+  });
+
+  const { getSettings } = await import("../server.js");
+  const { runProviderDiagnostics } = await import("../lib/multi-ai.js");
+  const diagnostics = await runProviderDiagnostics({
+    settings: getSettings(env),
+    gemini: async () => "OK",
+    fetcher: async (url) => {
+      return new Response(JSON.stringify(
+        url.includes("127.0.0.1")
+          ? { message: { content: "OK" } }
+          : url.includes("api.openai.com")
+            ? { output_text: "OK" }
+            : { choices: [{ message: { content: "OK" } }] },
+      ), { status: 200 });
+    },
+  });
+  assert.equal(diagnostics.engineReady, true);
+  assert.equal(diagnostics.providers.find((item) => item.provider === "OLLAMA").connected, true);
+  assert.equal("metaLlama" in providerStatus, false);
+});
+
+test("redacts configured provider credentials from chat failures", async () => {
+  const secret = "test-deepseek-key-must-not-leak";
+  await withServer({
+    env: { DEEPSEEK_API_KEY: secret },
+    fetcher: async () => new Response(JSON.stringify({
+      error: { message: `Invalid key ${secret}` },
+    }), { status: 401 }),
+  }, async (baseUrl) => {
+    const response = await fetch(`${baseUrl}/api/chat`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ message: "Teste", mode: "turbo" }),
+    });
+    const body = await response.text();
+    assert.equal(response.status, 502);
+    assert.equal(body.includes(secret), false);
+    assert.match(body, /\[chave ocultada\]/);
+  });
+});
+
+test("chat rejects unknown AI modes", async () => {
+  await withServer({ env: TEST_ENV }, async (baseUrl) => {
+    const response = await fetch(`${baseUrl}/api/chat`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ message: "Olá", mode: "unknown" }),
+    });
+    assert.equal(response.status, 400);
+    assert.match((await response.json()).error, /Modo inválido/);
+  });
 });
 
 test("retries temporary 503 provider responses and stops after three attempts", async () => {

@@ -1,82 +1,16 @@
 from __future__ import annotations
 
 import json
-import time
 from typing import Any
-from urllib.error import HTTPError, URLError
 from urllib.parse import quote
-from urllib.request import Request, urlopen
 
 from backend.app.config import Settings
-
-
-REQUEST_TIMEOUT_SECONDS = 60
-MAX_SERVICE_ATTEMPTS = 3
+from backend.app.services.provider_http import ServiceError, post_json
 SYSTEM_INSTRUCTION = (
     "Você é J.A.R.V.I.S., um assistente pessoal prestativo. "
     "Responda em português brasileiro, com clareza e concisão. "
     "Não afirme que executou ações fora das capacidades disponíveis."
 )
-
-
-class ServiceError(Exception):
-    """Raised when a configured remote service cannot fulfill a request."""
-
-
-def _error_message(response_body: bytes, service: str) -> str:
-    try:
-        response = json.loads(response_body)
-    except (UnicodeDecodeError, json.JSONDecodeError):
-        return f"{service} retornou um erro sem detalhes legíveis."
-
-    if isinstance(response, dict):
-        error = response.get("error")
-        if isinstance(error, dict) and isinstance(error.get("message"), str):
-            return error["message"]
-        if isinstance(response.get("message"), str):
-            return response["message"]
-    return f"{service} retornou uma resposta de erro."
-
-
-def post_json(
-    url: str,
-    payload: dict[str, Any],
-    headers: dict[str, str],
-    service: str,
-) -> bytes:
-    request = Request(
-        url,
-        data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
-        headers=headers,
-        method="POST",
-    )
-    for attempt in range(MAX_SERVICE_ATTEMPTS):
-        try:
-            with urlopen(request, timeout=REQUEST_TIMEOUT_SECONDS) as response:
-                return response.read()
-        except HTTPError as error:
-            response_body = error.read()
-            if error.code == 503 and attempt < MAX_SERVICE_ATTEMPTS - 1:
-                error.close()
-                time.sleep(2**attempt)
-                continue
-            attempts = (
-                f" após {MAX_SERVICE_ATTEMPTS} tentativas"
-                if error.code == 503
-                else ""
-            )
-            message = _error_message(response_body, service)
-            error.close()
-            raise ServiceError(
-                f"{service} respondeu HTTP {error.code}{attempts}: {message}"
-            ) from error
-        except (TimeoutError, URLError) as error:
-            raise ServiceError(
-                f"Não foi possível conectar ao {service}. "
-                "Verifique a conexão e tente novamente."
-            ) from error
-
-    raise ServiceError(f"{service} não respondeu após {MAX_SERVICE_ATTEMPTS} tentativas.")
 
 
 class GeminiClient:
@@ -88,6 +22,14 @@ class GeminiClient:
         prompt: str,
         history: list[dict[str, Any]] | None = None,
     ) -> str:
+        answer, _ = self.ask_with_metadata(prompt, history)
+        return answer
+
+    def ask_with_metadata(
+        self,
+        prompt: str,
+        history: list[dict[str, Any]] | None = None,
+    ) -> tuple[str, str]:
         model = quote(self._settings.gemini_model, safe="")
         url = (
             "https://generativelanguage.googleapis.com/v1beta/models/"
@@ -106,6 +48,7 @@ class GeminiClient:
                 "x-goog-api-key": self._settings.ai_api_key,
             },
             "Gemini",
+            secret=self._settings.ai_api_key,
         )
 
         try:
@@ -135,4 +78,5 @@ class GeminiClient:
         ).strip()
         if not text:
             raise ServiceError("Gemini retornou uma resposta sem texto.")
-        return text
+        actual_model = response.get("modelVersion")
+        return text, actual_model if isinstance(actual_model, str) else self._settings.gemini_model
