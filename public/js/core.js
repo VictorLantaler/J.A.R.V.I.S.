@@ -236,6 +236,10 @@ export function createHolographicCore(canvas) {
       speed: config.speed,
       baseX: config.x,
       baseY: config.y,
+      phase: index * 1.37,
+      orbitSpeed: 0.11 + index * 0.017,
+      orbitX: 0.035 + index * 0.009,
+      orbitY: 0.018 + index * 0.006,
     });
   });
 
@@ -260,6 +264,10 @@ export function createHolographicCore(canvas) {
       responsive: true,
       baseX: config.x,
       baseY: config.y,
+      phase: rings.length * 1.37,
+      orbitSpeed: 0.11 + rings.length * 0.017,
+      orbitX: 0.035 + rings.length * 0.009,
+      orbitY: 0.018 + rings.length * 0.006,
     });
   });
 
@@ -359,6 +367,7 @@ export function createHolographicCore(canvas) {
   let pointerTargetX = 0;
   let pointerTargetY = 0;
   let coreRotationY = 0;
+  let baseCameraDistance = 14;
   const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const pointerArea = canvas.parentElement;
   const handlePointerMove = (event) => {
@@ -381,6 +390,7 @@ export function createHolographicCore(canvas) {
     const distance =
       CORE_COMPOSITION_RADIUS /
       (0.72 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * Math.min(aspect, 1));
+    baseCameraDistance = distance;
     camera.position.set(0, 1.8, distance);
     camera.lookAt(0, 0, 0);
     rings.forEach((ring) => {
@@ -404,6 +414,8 @@ export function createHolographicCore(canvas) {
   const targetColor = new THREE.Color();
   const renderReducedMotionFrame = () => {
     if (!needsRender) return;
+    camera.position.set(0, 1.8, baseCameraDistance);
+    camera.lookAt(0, 0, 0);
     core.scale.setScalar(zoomScale);
     targetColor.setHex(STATE_COLORS[state] ?? STATE_COLORS.standby);
     coreSphere.material.color.copy(targetColor);
@@ -430,14 +442,22 @@ export function createHolographicCore(canvas) {
     }
     const active = state !== "standby" && state !== "error";
     const multiplier = state === "processing" ? 2.6 : state === "listening" ? 1.7 : state === "speaking" ? 1.35 : 1;
+    camera.position.x = pointerX * 0.11 + Math.sin(elapsed * 0.2) * 0.065;
+    camera.position.y = 1.8 + pointerY * 0.045 + Math.sin(elapsed * 0.17) * 0.035;
+    camera.position.z = baseCameraDistance * (1 + Math.sin(elapsed * 0.31) * 0.012);
+    camera.lookAt(0, 0, 0);
     targetColor.setHex(STATE_COLORS[state] ?? STATE_COLORS.standby);
     coreSphere.material.color.lerp(targetColor, Math.min(1, delta * 3.2));
     innerSphere.material.color.lerp(targetColor, Math.min(1, delta * 2));
     glow.material.color.lerp(targetColor, Math.min(1, delta * 2.5));
-    rings.forEach(({ group, speed, baseX, baseY }, index) => {
-      group.rotation.z += delta * speed * multiplier;
-      group.rotation.x = baseX + Math.sin(elapsed * 0.18 + index) * 0.016 * multiplier + pointerY * (0.025 + index * 0.004);
-      group.rotation.y = baseY + pointerX * (0.025 + index * 0.004);
+    rings.forEach(({ group, speed, baseX, baseY, phase, orbitSpeed, orbitX, orbitY }, index) => {
+      const speedVariation = 1 + Math.sin(elapsed * (0.31 + index * 0.025) + phase) * 0.08;
+      const ringMultiplier = multiplier * speedVariation;
+      group.rotation.z += delta * speed * ringMultiplier;
+      group.rotation.x = baseX + Math.sin(elapsed * (0.16 + index * 0.012) + phase) * 0.025 * multiplier + pointerY * (0.025 + index * 0.004);
+      group.rotation.y = baseY + Math.cos(elapsed * (0.14 + index * 0.01) + phase) * 0.02 * multiplier + pointerX * (0.025 + index * 0.004);
+      group.position.x = Math.cos(elapsed * orbitSpeed + phase) * orbitX;
+      group.position.y = Math.sin(elapsed * orbitSpeed + phase) * orbitY;
     });
     coreRotationY += delta * (state === "processing" ? 0.16 : 0.045);
     core.rotation.y = coreRotationY + pointerX * 0.12;

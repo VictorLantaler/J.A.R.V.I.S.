@@ -5,3 +5,4 @@ __pycache__/
 .venv/
 /audio/
 /node_modules/
+/data/

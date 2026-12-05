@@ -177,8 +177,10 @@ export function createApp({
   env = process.env,
   gemini = askGemini,
   speech = synthesizeSpeech,
+  fetcher = fetch,
 } = {}) {
   const app = express();
+  const fastapiUrl = env.JARVIS_FASTAPI_URL?.trim();
   app.disable("x-powered-by");
   app.use((request, response, next) => {
     response.set({
@@ -193,7 +195,20 @@ export function createApp({
   });
   app.use(express.json({ limit: "16kb", strict: true }));
 
-  app.get("/api/status", (_request, response) => {
+  app.get("/api/status", async (_request, response, next) => {
+    if (fastapiUrl) {
+      try {
+        const upstream = await fetcher(`${fastapiUrl}/api/status`, {
+          cache: "no-store",
+          headers: { Accept: "application/json" },
+        });
+        const body = await upstream.json();
+        response.status(upstream.status).json(body);
+        return;
+      } catch (error) {
+        // Continue with the existing local Node.js status as transition fallback.
+      }
+    }
     const settings = getSettings(env);
     response.json({
       ai: {
@@ -210,7 +225,26 @@ export function createApp({
     });
   });
 
-  app.get("/api/audio/:id", (request, response) => {
+  app.get("/api/audio/:id", async (request, response, next) => {
+    if (fastapiUrl) {
+      try {
+        const upstream = await fetcher(`${fastapiUrl}/api/audio/${request.params.id}`, {
+          cache: "no-store",
+        });
+        if (!upstream.ok) {
+          const body = await upstream.json().catch(() => ({}));
+          response.status(upstream.status).json({
+            error: body.detail?.message || body.detail || "Áudio não encontrado.",
+          });
+          return;
+        }
+        response.type(upstream.headers.get("content-type") || "audio/mpeg");
+        response.send(Buffer.from(await upstream.arrayBuffer()));
+        return;
+      } catch (error) {
+        // Continue with the existing Node.js audio cache.
+      }
+    }
     if (!/^[\da-f-]{36}$/i.test(request.params.id)) {
       response.status(404).json({ error: "Áudio não encontrado." });
       return;
@@ -223,7 +257,23 @@ export function createApp({
     response.type("audio/mpeg").send(audio);
   });
 
-  app.post("/api/reset", (_request, response) => {
+  app.post("/api/reset", async (_request, response, next) => {
+    if (fastapiUrl) {
+      try {
+        const upstream = await fetcher(`${fastapiUrl}/api/reset`, {
+          method: "POST",
+        });
+        if (!upstream.ok) {
+          response.status(upstream.status).json(await upstream.json());
+          return;
+        }
+        await upstream.json();
+        response.json({ cleared: true });
+        return;
+      } catch (error) {
+        // Continue with the existing local Node.js reset.
+      }
+    }
     conversation.length = 0;
     audioCache.clear();
     response.json({ cleared: true });
@@ -239,6 +289,33 @@ export function createApp({
       if (message.length > MAX_MESSAGE_LENGTH) {
         response.status(413).json({ error: "A mensagem deve ter até 4000 caracteres." });
         return;
+      }
+      if (fastapiUrl) {
+        try {
+          const upstream = await fetcher(`${fastapiUrl}/api/chat`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ message: message.trim() }),
+            signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+          });
+          const body = await upstream.json().catch(() => ({}));
+          if (!upstream.ok) {
+            const detail = body.detail?.message || body.detail || body.error || "Erro no FastAPI.";
+            throw new ProviderError(detail, upstream.status === 503 ? 503 : 502);
+          }
+          const proxiedResponse = {
+            answer: body.answer,
+            state: body.state || "standby",
+            audioUrl: body.audio_url ? body.audio_url : undefined,
+            conversationId: body.conversation_id,
+          };
+          if (body.voice_error) proxiedResponse.voiceError = body.voice_error;
+          response.json(proxiedResponse);
+          return;
+        } catch (error) {
+          if (error instanceof ProviderError) throw error;
+          // Continue with the existing Node.js implementation on network failure.
+        }
       }
       const settings = getSettings(env);
       const prompt = message.trim();

@@ -169,6 +169,170 @@ As fases são incrementais: cada uma deve preservar os critérios das fases ante
 
 **Estado:** não iniciada. Escolha do armazenamento e do comportamento de notificação ainda precisa ser feita.
 
+### Migração arquitetural — Fases 1 a 4
+
+**Estado:** iniciada, com Fases 1 e 2 concluídas como documentação e Fases 3 e 4 preparadas sem ativação no servidor Express.
+
+#### Fase 1 — Auditoria e documentação
+
+**Conclusão:** concluída.
+
+- Backend principal identificado: Node.js/Express em `server.js`.
+- Interface HUD identificada em `public/index.html`, `public/css/interface.css` e `public/js/`.
+- Implementação Python alternativa identificada em `jarvis.py`.
+- Endpoints, integrações Gemini/Fish Audio, histórico em memória e gestão de áudio foram inventariados.
+- Os riscos de contexto global e áudio concorrente foram registrados.
+- Nenhuma alteração visual foi realizada.
+
+#### Fase 2 — Aprovação da arquitetura
+
+**Conclusão:** concluída para o desenho inicial.
+
+- Assistente definido como aplicação pessoal de utilização individual.
+- FastAPI será o backend principal futuro.
+- Express permanecerá ativo como servidor de transição.
+- SQLite foi aprovado como opção preferencial para persistência futura.
+- REST será usado inicialmente; WebSocket não será introduzido nesta etapa.
+- Os contratos atuais serão preservados durante a migração.
+
+#### Fase 3 — Preparação da estrutura FastAPI
+
+**Estado:** concluída em ambiente paralelo.
+
+- Estrutura paralela criada em `backend/app/`.
+- Configuração separada em `backend/app/config.py`.
+- Modelos HTTP separados em `backend/app/models/`.
+- Rotas paralelas de status e chat preparadas em `backend/app/api/routes/`.
+- Aplicação FastAPI definida em `backend/app/main.py`.
+- Dependências FastAPI/Uvicorn documentadas em `pyproject.toml`.
+- Ambiente virtual configurado em `.venv/` e dependências FastAPI, Uvicorn e HTTPX instaladas após autorização.
+- A aplicação FastAPI não está integrada ao Express e não substitui o servidor atual.
+- Express e interface HUD permanecem sem alterações.
+
+#### Fase 4 — Migração do Gemini
+
+**Estado:** concluída como migração paralela e coberta por testes HTTP e de unidade.
+
+- Cliente Gemini centralizado em `backend/app/services/gemini.py`.
+- Histórico é recebido como argumento opcional e ainda não possui persistência.
+- Retries HTTP 503, timeout, parsing de resposta e erros permanecem compatíveis com o comportamento existente.
+- Endpoint FastAPI paralelo `/api/chat` preparado.
+- Endpoint `/api/status` preparado.
+- Credenciais continuam lendo apenas `AI_API_KEY`, `AI_PROVIDER` e `GEMINI_MODEL` do ambiente ou `.env`.
+- Fish Audio, SQLite e integração do Express não fazem parte desta etapa.
+- Testes HTTP verificam `health`, `status` e o contrato do endpoint `chat` sem chamar APIs externas reais.
+
+**Critérios de conclusão da etapa**
+
+- Estrutura FastAPI existe sem substituir Express.
+- Cliente Gemini não expõe a chave em respostas ou payloads públicos.
+- Respostas vazias e erros remotos são recusados de forma explícita.
+- Testes unitários cobrem configuração, sucesso, resposta vazia e indisponibilidade.
+- Nenhum ficheiro visual foi alterado.
+
+### Migração arquitetural — Fases 5 a 8
+
+#### Fase 5 — Migração do Fish Audio e gestão de voz
+
+**Estado:** concluída como integração paralela no backend FastAPI.
+
+- Serviço Fish Audio preparado em `backend/app/services/fish_audio.py`.
+- Síntese validada e erro de voz não invalida a resposta textual.
+- O áudio temporário recebe UUID e é persistido em `data/audio/`.
+- Endpoint FastAPI `/api/audio/{audio_id}` preparado.
+- Credenciais continuam no servidor e não são expostas ao HUD.
+
+#### Fase 6 — Migração do histórico e persistência
+
+**Estado:** concluída com SQLite.
+
+- Persistência criada em `backend/app/services/conversation_store.py`.
+- Banco padrão: `data/jarvis.sqlite3`.
+- O diretório `data/` está excluído do Git.
+- Tabelas previstas para conversas e mensagens.
+- Histórico limitado a 20 mensagens no contexto enviado ao Gemini.
+- Conversa padrão pessoal criada automaticamente.
+- Endpoints de conversas e reset preparados em `backend/app/api/routes/conversations.py`.
+- Compatibilidade `/api/reset` preparada na API FastAPI.
+
+#### Fase 7 — Integração com o HUD
+
+**Estado:** concluída sem alterar elementos visuais.
+
+- Express aceita `JARVIS_FASTAPI_URL` como feature flag de integração.
+- Quando configurado, `/api/status`, `/api/chat`, `/api/reset` e `/api/audio/:id` podem ser encaminhados ao FastAPI.
+- Sem `JARVIS_FASTAPI_URL`, o Express mantém integralmente o comportamento anterior.
+- Nenhum ficheiro em `public/` foi alterado.
+
+#### Fase 8 — Testes completos e validação
+
+**Estado:** concluída.
+
+- Testes cobrem persistência SQLite após recriação do repositório.
+- Testes cobrem reset isolado por conversa.
+- Testes cobrem síntese e recuperação de áudio.
+- Testes HTTP cobrem saúde, estado e chat FastAPI.
+- Testes Node.js cobrem proxy Express/FastAPI e preservação dos endpoints existentes.
+- 20 testes Python passaram.
+- 9 testes Node.js passaram.
+- Smoke HTTP confirmou `/api/health` e `/api/conversations`.
+
+#### Fase 9 — Transição gradual do Express
+
+**Estado:** concluída como transição por feature flag.
+
+- `JARVIS_FASTAPI_URL` ativa o encaminhamento opcional dos endpoints de estado, chat, reset e áudio.
+- A ausência da variável mantém o comportamento atual do Express.
+- Falhas de rede com FastAPI fazem o Express continuar com o cliente Node.js existente.
+- O frontend e os URLs públicos não foram alterados.
+- Express permanece disponível como fallback até decisão de desativação.
+
+**Critérios de conclusão**
+
+- Proxy pode ser ativado sem mudar o HUD.
+- Falha da FastAPI não impede o fallback Node.js.
+- Smoke HTTP e testes do proxy passaram.
+
+#### Fase 10 — Estabilização da migração
+
+**Estado:** concluída para a base paralela atual.
+
+- Scripts npm de FastAPI e testes agregados adicionados.
+- SQLite, áudio temporário e diretórios persistentes documentados.
+- `.gitignore` exclui `data/`.
+- README documenta execução separada e integração opcional.
+- Credenciais continuam fora do frontend e do repositório.
+- Nenhuma remoção definitiva do Express foi efetuada.
+
+**Critérios de conclusão**
+
+- Um novo ambiente consegue instalar e iniciar seguindo o README.
+- Testes Python e Node.js passam.
+- Interface visual não foi alterada.
+- Migração pode continuar pelas fases seguintes sem reconstrução.
+
+### Ajuste visual — barra de comandos e painel direito
+
+**Estado:** concluído.
+
+- Barra inferior convertida para uma composição em grid que preserva estado de voz, microfone, formulário e botão de áudio.
+- Espaçamentos e larguras foram ajustados para desktop, tablets e dispositivos estreitos.
+- Painel lateral direito configurado para impedir o corte dos cartões por flexbox.
+- Painéis do lado direito mantêm `height: auto`, `flex: 0 0 auto` e conteúdo acessível.
+- Em layouts até 1000 px, o painel direito deixa de usar altura máxima interna e passa a acompanhar o fluxo da página.
+- Nenhum cartão, texto, componente ou funcionalidade foi removido.
+- Nenhum HTML funcional ou identidade visual J.A.R.V.I.S. foi alterado.
+
+### Substituição visual — Arc Reactor
+
+**Estado:** concluído.
+
+- O símbolo da referência foi convertido para `public/images/arc-reactor.png`.
+- O fundo branco da referência foi removido com canal alfa transparente.
+- O mesmo PNG é utilizado no logo superior e no cartão 04 — IDENTIFICAÇÃO.
+- Os tamanhos são ajustados individualmente sem deformação.
+- Nenhuma funcionalidade, estrutura textual ou componente externo foi alterado.
+
 ### Fase 0.5 — Estabilização, privacidade e compatibilidade
 
 **Objetivo:** preparar o MVP para uso consistente, com falhas e limites documentados.

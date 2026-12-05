@@ -46,3 +46,34 @@ Para executar os testes do backend Node.js e da versão Python anterior:
 npm test
 python -m unittest discover -s tests
 ```
+
+## Backend FastAPI paralelo
+
+O backend FastAPI permanece paralelo ao Express até a fase final de transição. Para iniciar e validar a API separadamente:
+
+```bash
+.venv/bin/python -m uvicorn backend.app.main:app --host 127.0.0.1 --port 8010
+```
+
+Endpoints disponíveis:
+
+- `GET /api/health`
+- `GET /api/status`
+- `POST /api/chat`
+- `POST /api/reset`
+- `GET /api/conversations`
+- `POST /api/conversations`
+- `POST /api/conversations/{conversation_id}/reset`
+- `GET /api/audio/{audio_id}`
+
+Para integrar opcionalmente o Express ao FastAPI sem alterar o HUD, defina `JARVIS_FASTAPI_URL=http://127.0.0.1:8010` no ambiente. Sem esta variável, o Express continuará usando o backend atual em memória.
+
+As conversas são persistidas em `data/jarvis.sqlite3` e os áudios temporários em `data/audio/`. Esses diretórios são ignorados pelo Git.
+
+Comandos agregados:
+
+```bash
+npm run start:fastapi
+npm run test:python
+npm run test:all
+```

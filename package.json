@@ -8,6 +8,9 @@
   },
   "scripts": {
     "start": "node server.js",
+    "start:fastapi": ".venv/bin/python -m uvicorn backend.app.main:app --host 127.0.0.1 --port 8010",
+    "test:python": ".venv/bin/python -m unittest discover -s tests",
+    "test:all": "npm test && npm run test:python",
     "test": "node --test"
   },
   "dependencies": {

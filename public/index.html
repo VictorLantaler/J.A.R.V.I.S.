@@ -25,7 +25,7 @@
     <div class="app-shell is-booting" id="app">
       <header class="topbar">
         <div class="brand-lockup">
-          <div class="reactor-mark brand-symbol" aria-hidden="true"><span></span><span></span><span></span><i></i></div>
+          <div class="reactor-mark brand-symbol" aria-hidden="true"><img src="/images/arc-reactor.png" alt="" /></div>
           <div>
             <p class="brand-name">J.A.R.V.I.S.</p>
             <p class="brand-caption">PERSONAL INTELLIGENCE SYSTEM</p>
@@ -68,7 +68,51 @@
             </div>
             <div class="weather-main">
               <div class="weather-symbol" aria-hidden="true">
-                <svg viewBox="0 0 64 64"><circle cx="32" cy="32" r="11"/><path d="M32 4v9m0 38v9M4 32h9m38 0h9M12.2 12.2l6.4 6.4m27 27 6.2 6.2m0-39.6-6.2 6.4m-27 27-6.4 6.2"/></svg>
+                <svg class="weather-globe" viewBox="0 0 64 64">
+                  <defs>
+                    <radialGradient id="globe-surface" cx="30%" cy="24%" r="78%">
+                      <stop offset="0" stop-color="#d8c18a" stop-opacity=".48" />
+                      <stop offset=".58" stop-color="#927747" stop-opacity=".28" />
+                      <stop offset="1" stop-color="#111820" stop-opacity=".96" />
+                    </radialGradient>
+                    <radialGradient id="globe-shading" cx="30%" cy="24%" r="78%">
+                      <stop offset=".48" stop-color="#fff" stop-opacity="0" />
+                      <stop offset="1" stop-color="#020508" stop-opacity=".76" />
+                    </radialGradient>
+                    <radialGradient id="globe-glint" cx="35%" cy="25%" r="75%">
+                      <stop offset="0" stop-color="#fff4d5" stop-opacity=".34" />
+                      <stop offset="1" stop-color="#fff4d5" stop-opacity="0" />
+                    </radialGradient>
+                    <clipPath id="globe-clip">
+                      <circle cx="32" cy="32" r="22" />
+                    </clipPath>
+                  </defs>
+                  <g clip-path="url(#globe-clip)">
+                    <circle class="globe-surface" cx="32" cy="32" r="22" />
+                    <path class="globe-grid" d="M10 32h44M13 22c11 5 25 5 38 0M13 42c11-5 25-5 38 0M32 10c-8 6-12 14-12 22s4 16 12 22M32 10c8 6 12 14 12 22s-4 16-12 22" />
+                    <g class="globe-texture">
+                      <g class="globe-land">
+                        <path d="m9 20 3-5 6-2 2 3 5 1 3 4-2 3-4 1-2 4-4 1-2 4-3-2-1-5-4-3z" />
+                        <path d="m23 32 5 1 4 4-1 5-3 4-1 6-3 4-2-5-3-5 1-5-2-5z" />
+                        <path d="m33 19 4-3 3 2 1 3-4 2-3-1z" />
+                        <path d="m38 17 7-2 8 3 5 4-2 3-6-1-4 3-5-2-5 1-2-4 3-2z" />
+                        <path d="m36 26 6 1 4 5-2 7-3 5-4 2-3-5-2-6 2-5z" />
+                        <path d="m49 42 5 1 3 3-3 3-5-1-2-3z" />
+                      </g>
+                      <g class="globe-land" transform="translate(48 0)">
+                        <path d="m9 20 3-5 6-2 2 3 5 1 3 4-2 3-4 1-2 4-4 1-2 4-3-2-1-5-4-3z" />
+                        <path d="m23 32 5 1 4 4-1 5-3 4-1 6-3 4-2-5-3-5 1-5-2-5z" />
+                        <path d="m33 19 4-3 3 2 1 3-4 2-3-1z" />
+                        <path d="m38 17 7-2 8 3 5 4-2 3-6-1-4 3-5-2-5 1-2-4 3-2z" />
+                        <path d="m36 26 6 1 4 5-2 7-3 5-4 2-3-5-2-6 2-5z" />
+                        <path d="m49 42 5 1 3 3-3 3-5-1-2-3z" />
+                      </g>
+                    </g>
+                    <circle class="globe-shading" cx="32" cy="32" r="22" />
+                    <ellipse class="globe-glint" cx="25" cy="21" rx="14" ry="9" transform="rotate(-32 25 21)" />
+                  </g>
+                  <circle class="globe-rim" cx="32" cy="32" r="22" />
+                </svg>
               </div>
               <div><p class="weather-value" id="weather-value">--°</p><p class="weather-condition" id="weather-condition">SEM LOCALIZAÇÃO</p></div>
             </div>
@@ -149,7 +193,7 @@
               <h2 id="identity-heading">IDENTIFICAÇÃO</h2>
               <span class="panel-live">ACTIVE</span>
             </div>
-            <div class="identity-lockup"><div class="reactor-mark identity-glyph" aria-hidden="true"><span></span><span></span><span></span><i></i></div><div><h3>J.A.R.V.I.S.</h3><p>ASSISTENTE PESSOAL</p></div></div>
+            <div class="identity-lockup"><div class="reactor-mark identity-glyph" aria-hidden="true"><img src="/images/arc-reactor.png" alt="" /></div><div><h3>J.A.R.V.I.S.</h3><p>ASSISTENTE PESSOAL</p></div></div>
             <div class="panel-rule"></div>
             <div class="data-line"><span>BUILD</span><strong>0.3.0 / HOLOGRAPHIC</strong></div>
             <div class="data-line"><span>IDIOMA</span><strong>PT-BR</strong></div>
