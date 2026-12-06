@@ -6,6 +6,11 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import dotenv from "dotenv";
 import express from "express";
 import { answerWithMultiAi } from "./lib/multi-ai.js";
+import {
+  formatReminderDate,
+  interpretLocalCommand,
+  ReminderStore,
+} from "./lib/reminders.js";
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 dotenv.config({ path: path.join(ROOT, ".env") });
@@ -215,9 +220,14 @@ export function createApp({
   gemini = askGemini,
   speech = synthesizeSpeech,
   fetcher = fetch,
+  reminderStorePath = path.join(ROOT, "data", "reminders.json"),
+  clock = () => new Date(),
 } = {}) {
   const app = express();
   const fastapiUrl = env.JARVIS_FASTAPI_URL?.trim();
+  const reminderStore = new ReminderStore(reminderStorePath);
+  const pendingReminders = new Map();
+  const pendingReminderTtlMs = 10 * 60 * 1000;
   let previousCpuTimes = null;
   const readCpuUsage = () => {
     const currentCpuTimes = os.cpus().map(({ times }) => times);
@@ -251,6 +261,72 @@ export function createApp({
     next();
   });
   app.use(express.json({ limit: "16kb", strict: true }));
+
+  app.get("/api/reminders", (_request, response, next) => {
+    try {
+      const reminders = reminderStore.list()
+        .filter((reminder) => reminder.notifiedAt === null)
+        .sort((left, right) => Date.parse(left.dueAt) - Date.parse(right.dueAt));
+      response.json({ reminders });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.post("/api/reminders/:token/confirm", (request, response, next) => {
+    try {
+      const confirmation = pendingReminders.get(request.params.token);
+      pendingReminders.delete(request.params.token);
+      if (!confirmation || confirmation.expiresAt <= clock().getTime()) {
+        response.status(410).json({ error: "A confirmação expirou. Envie o pedido novamente." });
+        return;
+      }
+      if (confirmation.action === "remove") {
+        const reminder = reminderStore.remove(confirmation.reminder.id);
+        if (!reminder) {
+          response.status(404).json({ error: "O lembrete já não existe." });
+          return;
+        }
+        response.json({ reminder, removed: true });
+        return;
+      }
+      const reminder = reminderStore.create(confirmation.reminder, clock());
+      response.status(201).json({ reminder, removed: false });
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  app.post("/api/reminders/:token/cancel", (request, response) => {
+    if (!pendingReminders.delete(request.params.token)) {
+      response.status(404).json({ error: "Confirmação não encontrada ou já cancelada." });
+      return;
+    }
+    response.json({ cancelled: true });
+  });
+
+  app.post("/api/reminders/:id/notify", (request, response, next) => {
+    try {
+      const reminders = reminderStore.list();
+      const existing = reminders.find((reminder) => reminder.id === request.params.id);
+      if (!existing) {
+        response.status(404).json({ error: "Lembrete não encontrado." });
+        return;
+      }
+      if (existing.notifiedAt) {
+        response.json({ reminder: existing, alreadyNotified: true });
+        return;
+      }
+      const reminder = reminderStore.markNotified(request.params.id, clock());
+      if (!reminder) {
+        response.status(409).json({ error: "O lembrete ainda não venceu." });
+        return;
+      }
+      response.json({ reminder });
+    } catch (error) {
+      next(error);
+    }
+  });
 
   app.use("/api/automation", async (request, response) => {
     if (!fastapiUrl) {
@@ -410,6 +486,84 @@ export function createApp({
         response.status(400).json({ error: "Modo inválido. Use turbo ou full-intelligence." });
         return;
       }
+      const prompt = message.trim();
+      const localCommand = interpretLocalCommand(prompt, clock());
+      if (localCommand) {
+        if (localCommand.type === "list") {
+          const reminders = reminderStore.list()
+            .filter((reminder) => reminder.notifiedAt === null)
+            .sort((left, right) => Date.parse(left.dueAt) - Date.parse(right.dueAt));
+          const answer = reminders.length
+            ? `Lembretes pendentes:\n${reminders.map((reminder, index) => (
+              `${index + 1}. ${reminder.text} — ${formatReminderDate(reminder.dueAt)}`
+            )).join("\n")}`
+            : "Não tens lembretes pendentes.";
+          response.json({ answer, local: true, state: "standby" });
+          return;
+        }
+        if (localCommand.type === "remove") {
+          const reminders = reminderStore.list()
+            .filter((reminder) => reminder.notifiedAt === null)
+            .sort((left, right) => Date.parse(left.dueAt) - Date.parse(right.dueAt));
+          const reminder = reminders[localCommand.index - 1];
+          if (!reminder) {
+            response.json({
+              answer: `Não há um lembrete pendente com o número ${localCommand.index}. Diz “lista lembretes” para consultar os números.`,
+              local: true,
+              state: "standby",
+            });
+            return;
+          }
+          const now = clock();
+          for (const [token, pending] of pendingReminders) {
+            if (pending.expiresAt <= now.getTime()) pendingReminders.delete(token);
+          }
+          const token = crypto.randomUUID();
+          pendingReminders.set(token, {
+            action: "remove",
+            reminder: { id: reminder.id, text: reminder.text, dueAt: reminder.dueAt },
+            expiresAt: now.getTime() + pendingReminderTtlMs,
+          });
+          response.json({
+            answer: `Queres remover o lembrete “${reminder.text}” de ${formatReminderDate(reminder.dueAt)}?`,
+            local: true,
+            state: "standby",
+            pendingConfirmation: {
+              action: "remove",
+              token,
+              ...reminder,
+              displayDate: formatReminderDate(reminder.dueAt),
+            },
+          });
+          return;
+        }
+        if (localCommand.type === "confirmation") {
+          const now = clock();
+          for (const [token, pending] of pendingReminders) {
+            if (pending.expiresAt <= now.getTime()) pendingReminders.delete(token);
+          }
+          const token = crypto.randomUUID();
+          pendingReminders.set(token, {
+            action: "create",
+            reminder: localCommand.reminder,
+            expiresAt: now.getTime() + pendingReminderTtlMs,
+          });
+          response.json({
+            answer: `Queres criar localmente “${localCommand.reminder.text}” para ${formatReminderDate(localCommand.reminder.dueAt)}?`,
+            local: true,
+            state: "standby",
+            pendingConfirmation: {
+              action: "create",
+              token,
+              ...localCommand.reminder,
+              displayDate: formatReminderDate(localCommand.reminder.dueAt),
+            },
+          });
+          return;
+        }
+        response.json({ answer: localCommand.answer, local: true, state: "standby" });
+        return;
+      }
       if (fastapiUrl && requestedMode === undefined) {
         try {
           const upstream = await fetcher(`${fastapiUrl}/api/chat`, {
@@ -438,7 +592,6 @@ export function createApp({
         }
       }
       const settings = getSettings(env);
-      const prompt = message.trim();
       const generated = await answerWithMultiAi({
         message: prompt,
         history: [...conversation],

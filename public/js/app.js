@@ -30,6 +30,8 @@ let weatherCoordinates = null;
 let recognition = null;
 let notificationTotal = 1;
 let taskRefreshInFlight = false;
+let reminderRefreshInFlight = false;
+let reminderErrorReported = false;
 let activeAudio = null;
 let activeSpeechItem = null;
 const speechQueue = [];
@@ -303,6 +305,140 @@ function appendConversationEntry(entry) {
   const wasAtBottom = feed.scrollHeight - feed.scrollTop <= feed.clientHeight + 1;
   feed.append(entry);
   if (wasAtBottom) feed.scrollTop = feed.scrollHeight;
+}
+
+function addReminderConfirmation(entry, confirmation) {
+  const actions = document.createElement("div");
+  actions.className = "task-item-actions reminder-confirmation";
+  const confirmButton = document.createElement("button");
+  confirmButton.className = "task-action-button";
+  confirmButton.type = "button";
+  confirmButton.textContent = "CONFIRMAR";
+  const cancelButton = document.createElement("button");
+  cancelButton.className = "task-action-button";
+  cancelButton.type = "button";
+  cancelButton.textContent = "CANCELAR";
+  actions.append(confirmButton, cancelButton);
+  const wasAtBottom = feed.scrollHeight - feed.scrollTop <= feed.clientHeight + 1;
+  entry.append(actions);
+  if (wasAtBottom) feed.scrollTop = feed.scrollHeight;
+
+  confirmButton.addEventListener("click", async () => {
+    confirmButton.disabled = true;
+    cancelButton.disabled = true;
+    if (
+      confirmation.action !== "remove"
+      && "Notification" in window
+      && Notification.permission === "default"
+    ) {
+      try {
+        await Notification.requestPermission();
+      } catch (error) {
+        pushNotification("NOTIFICAÇÃO DO NAVEGADOR", error.message, "error");
+      }
+    }
+    try {
+      const response = await fetch(`/api/reminders/${encodeURIComponent(confirmation.token)}/confirm`, {
+        method: "POST",
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || `Falha HTTP ${response.status}`);
+      actions.textContent = result.removed ? "LEMBRETE REMOVIDO" : "LEMBRETE CONFIRMADO";
+      pushNotification(
+        result.removed ? "LEMBRETE REMOVIDO" : "LEMBRETE CRIADO",
+        `${result.reminder.text} · ${formatReminderDate(result.reminder.dueAt)}`,
+      );
+      void refreshReminders();
+    } catch (error) {
+      confirmButton.disabled = false;
+      cancelButton.disabled = false;
+      showToast(error.message);
+    }
+  });
+
+  cancelButton.addEventListener("click", async () => {
+    confirmButton.disabled = true;
+    cancelButton.disabled = true;
+    try {
+      const response = await fetch(`/api/reminders/${encodeURIComponent(confirmation.token)}/cancel`, {
+        method: "POST",
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || `Falha HTTP ${response.status}`);
+      actions.textContent = confirmation.action === "remove"
+        ? "REMOÇÃO CANCELADA"
+        : "LEMBRETE NÃO CRIADO";
+    } catch (error) {
+      confirmButton.disabled = false;
+      cancelButton.disabled = false;
+      showToast(error.message);
+    }
+  });
+}
+
+function formatReminderDate(value) {
+  return new Intl.DateTimeFormat("pt-PT", {
+    timeZone: LISBON_TIME_ZONE,
+    dateStyle: "short",
+    timeStyle: "short",
+  }).format(new Date(value));
+}
+
+async function refreshReminders() {
+  if (reminderRefreshInFlight) return;
+  reminderRefreshInFlight = true;
+  try {
+    const response = await fetch("/api/reminders", { cache: "no-store" });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error || `Falha HTTP ${response.status}`);
+    reminderErrorReported = false;
+    const reminders = Array.isArray(result.reminders) ? result.reminders : [];
+
+    for (const reminder of reminders) {
+      if (Date.parse(reminder.dueAt) > Date.now()) break;
+      const notifyResponse = await fetch(`/api/reminders/${encodeURIComponent(reminder.id)}/notify`, {
+        method: "POST",
+      });
+      const notificationResult = await notifyResponse.json();
+      if (notifyResponse.status === 409) continue;
+      if (!notifyResponse.ok) {
+        throw new Error(notificationResult.error || `Falha HTTP ${notifyResponse.status}`);
+      }
+      if (notificationResult.alreadyNotified) {
+        reminder.notifiedAt = notificationResult.reminder.notifiedAt;
+        continue;
+      }
+      const dueReminder = notificationResult.reminder;
+      reminder.notifiedAt = dueReminder.notifiedAt;
+      if ("Notification" in window && Notification.permission === "granted") {
+        try {
+          new Notification("Lembrete J.A.R.V.I.S.", {
+            body: dueReminder.text,
+            tag: `jarvis-reminder-${dueReminder.id}`,
+          });
+        } catch {
+          pushNotification("LEMBRETE", dueReminder.text);
+        }
+      } else {
+        pushNotification("LEMBRETE", dueReminder.text);
+      }
+    }
+    const nextReminder = reminders.find((reminder) => !reminder.notifiedAt);
+    const upcomingReminder = document.querySelector("#upcoming-reminder");
+    upcomingReminder.textContent = nextReminder
+      ? `${formatReminderDate(nextReminder.dueAt)} · ${nextReminder.text}`
+      : "NENHUM";
+    upcomingReminder.title = nextReminder
+      ? `${nextReminder.text} — ${formatReminderDate(nextReminder.dueAt)}`
+      : "Nenhum lembrete pendente";
+  } catch (error) {
+    if (!reminderErrorReported) {
+      pushNotification("LEMBRETES INDISPONÍVEIS", error.message, "error");
+      reminderErrorReported = true;
+    }
+  } finally {
+    reminderRefreshInFlight = false;
+  }
 }
 
 function formatTaskTime(value) {
@@ -821,9 +957,18 @@ async function submitCommand(message) {
       throw new Error("O serviço de IA retornou uma resposta vazia.");
     }
     const assistantEntry = addEntry("J.A.R.V.I.S.", result.answer);
+    if (result.pendingConfirmation) {
+      addReminderConfirmation(assistantEntry, result.pendingConfirmation);
+    }
     setDiagnostic("network-diagnostic", "ok", "RESPOSTA RECEBIDA");
-    setServerStatus("RESPOSTA RECEBIDA", "ready");
-    pushNotification("RESPOSTA RECEBIDA", "Solicitação processada nesta sessão.", "normal");
+    setServerStatus(result.local ? "PROCESSAMENTO LOCAL" : "RESPOSTA RECEBIDA", "ready");
+    pushNotification(
+      result.local ? "COMANDO LOCAL" : "RESPOSTA RECEBIDA",
+      result.local
+        ? "Processado localmente; nenhum provedor de IA foi chamado."
+        : "Solicitação processada nesta sessão.",
+      "normal",
+    );
     if (result.voiceError) {
       setVoiceStatus("FISH AUDIO INDISPONÍVEL", "unavailable");
       showToast(result.voiceError);
@@ -938,9 +1083,12 @@ async function lookupWeather(latitude, longitude) {
   weatherLookupPending = true;
   const button = document.querySelector("#weather-request");
   const place = document.querySelector("#weather-place");
+  const status = document.querySelector("#weather-status");
   button.disabled = true;
   button.firstChild.textContent = "CONSULTANDO OPEN-METEO...";
   place.textContent = "Consultando Open-Meteo...";
+  status.innerHTML = "<i></i> AUTOMÁTICA";
+  status.classList.remove("offline");
   try {
     const params = new URLSearchParams({
       latitude: String(latitude),
@@ -960,6 +1108,8 @@ async function lookupWeather(latitude, longitude) {
     pushNotification("METEOROLOGIA ATUALIZADA", "Consulta autorizada ao Open-Meteo.");
   } catch (error) {
     place.textContent = "Consulta indisponível";
+    status.innerHTML = "<i></i> INDISPONÍVEL";
+    status.classList.add("offline");
     showToast(error.message);
     pushNotification("METEOROLOGIA", error.message, "error");
   } finally {
@@ -970,13 +1120,18 @@ async function lookupWeather(latitude, longitude) {
 }
 
 function requestWeather() {
+  const status = document.querySelector("#weather-status");
   if (!navigator.geolocation) {
     document.querySelector("#weather-place").textContent = "Geolocalização indisponível";
+    status.innerHTML = "<i></i> INDISPONÍVEL";
+    status.classList.add("offline");
     showToast("Este navegador não oferece geolocalização.");
     return;
   }
   const place = document.querySelector("#weather-place");
   place.textContent = "Aguardando autorização do navegador...";
+  status.innerHTML = "<i></i> LOCALIZANDO";
+  status.classList.remove("offline");
   navigator.geolocation.getCurrentPosition(
     ({ coords }) => {
       weatherCoordinates = { latitude: coords.latitude, longitude: coords.longitude };
@@ -984,6 +1139,8 @@ function requestWeather() {
     },
     (error) => {
       place.textContent = "Localização não autorizada";
+      status.innerHTML = "<i></i> AUTORIZAÇÃO";
+      status.classList.add("offline");
       const message = error.code === error.PERMISSION_DENIED
         ? "Localização não autorizada. Nenhuma coordenada foi enviada."
         : "Não foi possível obter sua localização.";
@@ -1148,9 +1305,17 @@ initializeBootSequence();
 void loadSystemStatus();
 void updateSystemMonitor();
 void refreshTaskDashboard();
+void refreshReminders();
+void requestWeather();
 window.setInterval(() => {
   void refreshTaskDashboard();
 }, 4000);
+window.setInterval(() => {
+  if (!document.hidden) void refreshReminders();
+}, 15000);
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) void refreshReminders();
+});
 window.setInterval(() => {
   if (!document.hidden) void updateSystemMonitor();
 }, 5000);

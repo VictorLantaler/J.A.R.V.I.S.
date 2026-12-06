@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
 import { once } from "node:events";
+import { mkdtemp, rm } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
 import test from "node:test";
 
 import { createApp, postJsonWithRetry } from "../server.js";
@@ -27,6 +30,15 @@ async function withServer(options, callback) {
 
 async function resetConversation(baseUrl) {
   await fetch(`${baseUrl}/api/reset`, { method: "POST" });
+}
+
+async function withReminderFile(callback) {
+  const directory = await mkdtemp(path.join(os.tmpdir(), "jarvis-reminders-"));
+  try {
+    await callback(path.join(directory, "reminders.json"));
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
 }
 
 test("serves the HUD assets and truthful status without secrets", async () => {
@@ -127,6 +139,8 @@ test("serves the HUD assets and truthful status without secrets", async () => {
     assert.match(appScript, /mode: aiMode\.value/);
     assert.match(appScript, /INTERFACE EM ECRÃ INTEIRO · P \/ ESC/);
     assert.match(appScript, /const wasAtBottom = feed\.scrollHeight - feed\.scrollTop <= feed\.clientHeight \+ 1/);
+    assert.match(appScript, /void requestWeather\(\)/);
+    assert.match(appScript, /navigator\.geolocation\.getCurrentPosition/);
     assert.match(appScript, /if \(wasAtBottom\) feed\.scrollTop = feed\.scrollHeight/);
     assert.match(appScript, /player\.controls = false/);
     assert.doesNotMatch(appScript, /entry\.append\(player\)/);
@@ -306,6 +320,156 @@ test("chat sends context only in memory and reset clears it", async () => {
       body: JSON.stringify({ message: "Nova conversa" }),
     });
     assert.equal(requests[2].history.length, 0);
+  });
+});
+
+test("local time and reminders work without calling AI or external services", async () => {
+  await withReminderFile(async (reminderStorePath) => {
+    let currentTime = new Date("2026-12-06T10:00:00.000Z");
+    let aiCalls = 0;
+    let speechCalls = 0;
+    let upstreamCalls = 0;
+    const options = {
+      env: { ...TEST_ENV, JARVIS_FASTAPI_URL: "http://fastapi.invalid" },
+      reminderStorePath,
+      clock: () => new Date(currentTime),
+      gemini: async () => {
+        aiCalls += 1;
+        return "Resposta de IA inesperada.";
+      },
+      speech: async () => {
+        speechCalls += 1;
+        return "/api/audio/unexpected";
+      },
+      fetcher: async () => {
+        upstreamCalls += 1;
+        throw new Error("A rede não deve ser utilizada.");
+      },
+    };
+
+    await withServer(options, async (baseUrl) => {
+      const timeResponse = await fetch(`${baseUrl}/api/chat`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message: "Que horas são?", mode: "full-intelligence" }),
+      });
+      assert.equal(timeResponse.status, 200);
+      assert.match((await timeResponse.json()).answer, /10:00/);
+      const dateResponse = await fetch(`${baseUrl}/api/chat`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message: "Que dia é hoje?" }),
+      });
+      assert.match((await dateResponse.json()).answer, /domingo/i);
+
+      const createResponse = await fetch(`${baseUrl}/api/chat`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message: "Lembra-me de comprar leite hoje às 11:30" }),
+      });
+      const preview = await createResponse.json();
+      assert.equal(preview.local, true);
+      assert.equal(preview.pendingConfirmation.text, "comprar leite");
+      assert.match(preview.pendingConfirmation.displayDate, /11:30/);
+
+      const beforeConfirmation = await fetch(`${baseUrl}/api/reminders`).then((response) => response.json());
+      assert.deepEqual(beforeConfirmation.reminders, []);
+
+      const cancelledResponse = await fetch(`${baseUrl}/api/chat`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message: "Lembra-me de testar cancelamento hoje às 11:45" }),
+      });
+      const cancelledPreview = await cancelledResponse.json();
+      const cancelResponse = await fetch(
+        `${baseUrl}/api/reminders/${cancelledPreview.pendingConfirmation.token}/cancel`,
+        { method: "POST" },
+      );
+      assert.deepEqual(await cancelResponse.json(), { cancelled: true });
+
+      const confirmResponse = await fetch(
+        `${baseUrl}/api/reminders/${preview.pendingConfirmation.token}/confirm`,
+        { method: "POST" },
+      );
+      assert.equal(confirmResponse.status, 201);
+      const reminder = (await confirmResponse.json()).reminder;
+      assert.equal(reminder.text, "comprar leite");
+
+      const tomorrowResponse = await fetch(`${baseUrl}/api/chat`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message: "Lembra-me de tomar remédio amanhã às 09:00" }),
+      });
+      const tomorrowPreview = await tomorrowResponse.json();
+      assert.equal(tomorrowPreview.pendingConfirmation.text, "tomar remédio");
+      const tomorrowConfirm = await fetch(
+        `${baseUrl}/api/reminders/${tomorrowPreview.pendingConfirmation.token}/confirm`,
+        { method: "POST" },
+      );
+      assert.equal(tomorrowConfirm.status, 201);
+      assert.equal(
+        (await tomorrowConfirm.json()).reminder.dueAt,
+        "2026-12-07T09:00:00.000Z",
+      );
+
+      const invalidTime = await fetch(`${baseUrl}/api/chat`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message: "Lembra-me de uma tarefa hoje às 25:70" }),
+      });
+      assert.match((await invalidTime.json()).answer, /horário é inválido/i);
+
+      const earlyNotification = await fetch(`${baseUrl}/api/reminders/${reminder.id}/notify`, {
+        method: "POST",
+      });
+      assert.equal(earlyNotification.status, 409);
+    });
+
+    await withServer(options, async (baseUrl) => {
+      const persisted = await fetch(`${baseUrl}/api/reminders`).then((response) => response.json());
+      assert.equal(persisted.reminders.length, 2);
+      assert.equal(persisted.reminders[0].text, "comprar leite");
+      assert.equal(persisted.reminders[1].text, "tomar remédio");
+      const listResponse = await fetch(`${baseUrl}/api/chat`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message: "Lista lembretes" }),
+      });
+      assert.match((await listResponse.json()).answer, /comprar leite/);
+
+      const removeResponse = await fetch(`${baseUrl}/api/chat`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message: "Remover lembrete 1" }),
+      });
+      const removePreview = await removeResponse.json();
+      assert.equal(removePreview.pendingConfirmation.action, "remove");
+      const confirmRemoval = await fetch(
+        `${baseUrl}/api/reminders/${removePreview.pendingConfirmation.token}/confirm`,
+        { method: "POST" },
+      );
+      assert.equal((await confirmRemoval.json()).removed, true);
+      const remaining = await fetch(`${baseUrl}/api/reminders`).then((response) => response.json());
+      assert.equal(remaining.reminders.length, 1);
+      assert.equal(remaining.reminders[0].text, "tomar remédio");
+
+      currentTime = new Date("2026-12-07T09:01:00.000Z");
+      const dueNotification = await fetch(
+        `${baseUrl}/api/reminders/${remaining.reminders[0].id}/notify`,
+        { method: "POST" },
+      );
+      assert.equal(dueNotification.status, 200);
+      assert.equal((await dueNotification.json()).reminder.notifiedAt, currentTime.toISOString());
+      const duplicateNotification = await fetch(
+        `${baseUrl}/api/reminders/${remaining.reminders[0].id}/notify`,
+        { method: "POST" },
+      );
+      assert.equal((await duplicateNotification.json()).alreadyNotified, true);
+    });
+
+    assert.equal(aiCalls, 0);
+    assert.equal(speechCalls, 0);
+    assert.equal(upstreamCalls, 0);
   });
 });
 

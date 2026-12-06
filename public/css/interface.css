@@ -3950,6 +3950,22 @@ body {
   border-color: rgba(255, 198, 109, .74);
 }
 
+.system-monitor-panel {
+  border-color: rgba(201, 163, 74, .3);
+  border-radius: 3px;
+  background: linear-gradient(140deg, rgba(22, 25, 29, .88), rgba(8, 10, 13, .86));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, .035),
+    inset 0 0 28px rgba(217, 154, 54, .025),
+    0 12px 30px rgba(0, 0, 0, .2);
+  backdrop-filter: blur(16px);
+}
+
+.system-monitor-panel::before,
+.system-monitor-panel::after {
+  border-color: rgba(255, 198, 109, .74);
+}
+
 .task-stat-grid {
   border-color: rgba(201, 163, 74, .15);
   background: rgba(3, 4, 5, .2);
@@ -4061,6 +4077,24 @@ body {
 .task-history-result,
 .task-empty {
   color: #a2915b;
+}
+
+.center-stage .telemetry-strip,
+.center-stage .command-dock,
+.center-stage .conversation-panel {
+  width: 84%;
+  max-width: 920px;
+  align-self: center;
+  margin-right: 0;
+  margin-left: 0;
+}
+
+@media (max-width: 1000px) {
+  .center-stage .telemetry-strip,
+  .center-stage .command-dock,
+  .center-stage .conversation-panel {
+    width: 92%;
+  }
 }
 
 .telemetry-strip {
@@ -4206,19 +4240,22 @@ body {
 }
 
 .conversation-panel {
-  border-color: rgba(201, 163, 74, .38);
-  background:
-    linear-gradient(135deg, rgba(201, 163, 74, .055), transparent 44%),
-    linear-gradient(145deg, rgba(8, 8, 7, .96), rgba(3, 3, 3, .98));
-  box-shadow:
-    inset 0 1px 0 rgba(201, 163, 74, .065),
-    inset 0 0 24px rgba(201, 163, 74, .025),
-    0 0 14px rgba(201, 163, 74, .035);
+  border-color: rgba(201, 163, 74, .18);
+  border-radius: 3px;
+  background: linear-gradient(140deg, rgba(22, 25, 29, .74), rgba(8, 10, 13, .78));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .025);
 }
 
 .conversation-heading {
-  border-bottom-color: rgba(201, 163, 74, .24);
-  color: #c9a34a;
+  border-bottom-color: rgba(201, 163, 74, .14);
+  color: #b19d62;
+}
+
+.calendar-panel #upcoming-reminder {
+  max-width: 62%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .conversation-heading #message-count {

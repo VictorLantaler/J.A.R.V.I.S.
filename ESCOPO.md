@@ -243,7 +243,16 @@ As fases são incrementais: cada uma deve preservar os critérios das fases ante
 - Nenhum lembrete é alterado sem confirmação.
 - O usuário entende onde os dados ficam e como apagá-los.
 
-**Estado:** não iniciada. Escolha do armazenamento e do comportamento de notificação ainda precisa ser feita.
+**Estado:** primeiro incremento implementado na aplicação Express; a fase permanece em andamento.
+
+- Consultas determinísticas de data e hora usam Europe/Lisbon e não chamam provedores de IA.
+- Lembretes para hoje/amanhã com hora HH:MM são pré-visualizados e só criados após confirmação explícita; também podem ser listados e removidos com confirmação.
+- Lembretes persistem em `data/reminders.json`, excluído pelo Git, e sobrevivem ao reinício do servidor. O comando de limpar conversa não os apaga.
+- A notificação do navegador só é solicitada ao confirmar um lembrete; sem permissão, o aviso aparece dentro do app. Lembretes vencidos enquanto o app está fechado são apresentados quando a página é reaberta.
+- A localização do arquivo é local, mas o conteúdo ainda não é criptografado. Gestão de chaves/criptografia e edição/recorrência de lembretes ficam para etapas posteriores.
+- Não há integração com Google Calendar/Outlook nem notificações de sistema quando o navegador está fechado.
+
+**Critérios ainda pendentes:** criptografia e gestão de lembretes recorrentes/edição. O conjunto atual tem testes para confirmação, cancelamento, persistência, horários inválidos e entrega única de notificação.
 
 ### Fase 0.5 — Automação diária
 

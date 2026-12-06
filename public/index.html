@@ -64,7 +64,7 @@
             <div class="panel-heading">
               <span class="section-index">02</span>
               <h2 id="weather-heading">METEOROLOGIA</h2>
-              <span class="panel-live offline"><i></i> SOB DEMANDA</span>
+              <span class="panel-live" id="weather-status"><i></i> AUTOMÁTICA</span>
             </div>
             <div class="weather-main">
               <div class="weather-symbol" aria-hidden="true">
@@ -116,14 +116,14 @@
               </div>
               <div><p class="weather-value" id="weather-value">--°</p><p class="weather-condition" id="weather-condition">SEM LOCALIZAÇÃO</p></div>
             </div>
-            <p class="weather-place" id="weather-place">Localização não solicitada</p>
+            <p class="weather-place" id="weather-place">A detectar localização...</p>
             <div class="weather-details">
               <div><span>UMIDADE</span><strong id="weather-humidity">--%</strong></div>
               <div><span>VENTO</span><strong id="weather-wind">-- km/h</strong></div>
               <div><span>MÁX / MÍN</span><strong id="weather-range">--° / --°</strong></div>
             </div>
             <button class="text-action" id="weather-request" type="button">CONSULTAR COM LOCALIZAÇÃO <span>↗</span></button>
-            <p class="micro-copy">Coordenadas enviadas apenas ao Open-Meteo após autorização.</p>
+            <p class="micro-copy">Coordenadas enviadas ao Open-Meteo após autorização do navegador.</p>
           </section>
 
           <section class="hud-panel calendar-panel" aria-labelledby="calendar-heading">
@@ -140,6 +140,7 @@
             <div class="calendar-grid" id="calendar-grid" aria-label="Calendário do mês"></div>
             <div class="panel-rule"></div>
             <div class="data-line"><span>EVENTOS DO DIA</span><strong class="muted-value" id="calendar-events">NÃO CONFIGURADO</strong></div>
+            <div class="data-line"><span>PRÓXIMO LEMBRETE</span><strong id="upcoming-reminder">NENHUM</strong></div>
           </section>
 
           <section class="hud-panel system-monitor-panel" aria-labelledby="system-monitor-heading">
@@ -333,7 +334,7 @@
             <li>No modo TURBO, a mensagem vai em paralelo aos provedores configurados, incluindo Ollama local; no modo FULL, as respostas são sintetizadas pela OpenAI.</li>
             <li>As respostas são enviadas à Fish Audio para síntese de voz quando o serviço está configurado.</li>
             <li>O reconhecimento de voz do navegador converte fala em texto no serviço do navegador; o comando transcrito só então é enviado ao modo de IA selecionado.</li>
-            <li>Conversas e áudio ficam apenas na memória durante a sessão. Nada é salvo como histórico no servidor.</li>
+            <li>Conversas e áudio ficam apenas na memória durante a sessão. Lembretes confirmados são guardados localmente em data/reminders.json e permanecem após reiniciar; ainda não são criptografados.</li>
             <li>A previsão do tempo só é consultada após você autorizar a localização; coordenadas são enviadas ao Open-Meteo.</li>
             <li>Chaves de API ficam no servidor, nunca são enviadas ao navegador. Não compartilhe o link do Codespace.</li>
           </ul>
