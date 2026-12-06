@@ -16,6 +16,7 @@ Construir, em entregas incrementais, uma primeira versão utilizável que permit
 - ouvir respostas e enviar comandos por voz;
 - consultar informações simples, como data e hora;
 - criar e consultar lembretes;
+- executar rotinas diárias simples previamente aprovadas pelo usuário;
 - configurar a integração de IA sem expor chaves ou credenciais no código.
 
 ## Funcionalidades previstas no MVP
@@ -26,8 +27,9 @@ Os itens abaixo descrevem o produto pretendido, não significam que todas as fun
 2. **Voz:** captura de fala e leitura das respostas em voz alta, com opção de continuar usando texto.
 3. **Comandos básicos:** consulta de data e hora e gerenciamento de lembretes.
 4. **Confirmação:** pedir confirmação antes de executar qualquer ação que altere dados ou afete outros serviços.
-5. **Tratamento de falhas:** informar quando a conexão, o serviço de IA ou o reconhecimento de voz não estiver disponível.
-6. **Privacidade básica:** não salvar conversas por padrão; explicar quais dados são enviados a serviços externos, se houver.
+5. **Automação diária:** permitir ativar rotinas locais simples, como abrir aplicativos, criar lembretes e executar consultas repetíveis já cadastradas.
+6. **Tratamento de falhas:** informar quando a conexão, o serviço de IA ou o reconhecimento de voz não estiver disponível.
+7. **Privacidade básica:** não salvar conversas por padrão; explicar quais dados são enviados a serviços externos, se houver.
 
 ## Fora do escopo do MVP
 
@@ -242,6 +244,39 @@ As fases são incrementais: cada uma deve preservar os critérios das fases ante
 - O usuário entende onde os dados ficam e como apagá-los.
 
 **Estado:** não iniciada. Escolha do armazenamento e do comportamento de notificação ainda precisa ser feita.
+
+### Fase 0.5 — Automação diária
+
+**Objetivo:** permitir que o J.A.R.V.I.S. execute rotinas locais simples e repetíveis, com horários definidos pelo usuário e aprovação explícita.
+
+**Entregas previstas**
+
+- Criar, listar, alterar, pausar e remover tarefas diárias pela interface.
+- Abrir aplicativos previamente cadastrados pelo usuário em uma allowlist local.
+- Criar lembretes e rotinas que executem ações já disponíveis, como consulta de estado, pesquisa pública e exportação de memória.
+- Persistir tarefas e horários no SQLite local, incluindo estado de ativação e próxima execução.
+- Exibir uma prévia da rotina antes da execução e pedir confirmação para criar, alterar ou ativar ações sensíveis.
+- Registrar criação, aprovação, execução e falhas em auditoria, sem gravar credenciais ou conteúdo secreto.
+- Permitir STOP global, cancelamento individual e retomada explícita de uma rotina.
+- Enviar notificações locais quando houver implementação de notificação no sistema operacional ou navegador.
+
+**Limites desta fase**
+
+- Não executar comandos arbitrários de shell ou scripts enviados pelo usuário.
+- Não abrir aplicativos fora da allowlist configurada ou alterar arquivos de forma não explicitamente aprovada.
+- Não enviar mensagens, realizar compras, controlar casas inteligentes ou alterar contas externas.
+- Não iniciar tarefas no primeiro acesso ao sistema sem ativação explícita do usuário.
+- A primeira versão não depende de calendário externo, agentes em segundo plano externos ou suporte a múltiplos usuários.
+
+**Critérios de conclusão**
+
+- Testes cobrem criação de rotina, validação de horário, persistência após reinício, aprovação, cancelamento e retomada.
+- Testes cobrem allowlist de aplicativos, payload inválido, falha de aplicativo não encontrado e STOP global.
+- Nenhuma rotina é criada ou executada sem a confirmação exigida pela política de segurança.
+- A interface informa claramente quando uma tarefa está pendente, ativa, concluída, cancelada ou falhou.
+- A rotina não expõe dados de credenciais, argumentos privados ou informações sensíveis nos logs.
+
+**Estado:** planejada. Implementação não iniciada.
 
 ### Migração arquitetural — Fases 1 a 4
 

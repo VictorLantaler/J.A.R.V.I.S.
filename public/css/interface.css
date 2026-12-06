@@ -234,7 +234,7 @@ button:focus-visible, input:focus-visible { outline: 1px solid var(--amber); out
 .diagnostic-led.warn { background: var(--orange-bright); box-shadow: 0 0 6px rgba(255, 179, 71, .5); }
 .diagnostic-led.error { background: var(--red); box-shadow: 0 0 6px rgba(255, 98, 87, .55); }
 
-.command-dock { position: relative; display: flex; grid-column: 1 / -1; align-items: center; gap: 14px; border: 1px solid rgba(255, 138, 0, .25); background: rgba(9, 12, 16, .91); padding: 11px 15px; box-shadow: 0 0 35px rgba(255, 138, 0, .055), inset 0 0 25px rgba(255, 138, 0, .025); }
+.command-dock { position: relative; display: flex; width: min(100%, 660px); align-items: center; gap: 14px; margin: 10px 0; border: 1px solid rgba(255, 138, 0, .25); background: rgba(9, 12, 16, .91); padding: 11px 15px; box-shadow: 0 0 35px rgba(255, 138, 0, .055), inset 0 0 25px rgba(255, 138, 0, .025); }
 .command-dock::before, .command-dock::after { position: absolute; width: 11px; height: 11px; border-color: var(--orange); border-style: solid; content: ""; }
 .command-dock::before { top: -1px; left: -1px; border-width: 1px 0 0 1px; }
 .command-dock::after { right: -1px; bottom: -1px; border-width: 0 1px 1px 0; }
@@ -321,7 +321,7 @@ button:focus-visible, input:focus-visible { outline: 1px solid var(--amber); out
   .center-stage { grid-column: 1 / -1; grid-row: 1; }
   .left-column { grid-column: 1; grid-row: 2; }
   .right-column { grid-column: 2; grid-row: 2; }
-  .command-dock { grid-row: 3; gap: 9px; }
+  .command-dock { width: 100%; gap: 9px; }
   .core-wrap { width: min(100%, 520px); aspect-ratio: 1.5; }
   .conversation-panel { max-height: 135px; }
   .voice-status { min-width: 0; }

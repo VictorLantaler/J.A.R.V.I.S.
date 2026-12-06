@@ -178,6 +178,30 @@
             <div class="telemetry-bottom"><span>FLUXO NEURAL — INDICADOR VISUAL</span><span id="telemetry-level">NOMINAL</span></div>
           </section>
 
+          <section class="command-dock" aria-label="Barra de conversa e comandos">
+            <div class="voice-status" id="voice-status-label"><span class="voice-led"></span><span id="voice-status-text">VOZ AUTOMÁTICA ATIVA</span></div>
+            <button class="mic-button" id="microphone-button" type="button" aria-label="Iniciar reconhecimento de voz" aria-pressed="false" title="Falar um comando">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3h8v11H8zM5 11v1a7 7 0 0 0 14 0v-1M12 19v2m-4 0h8"/></svg>
+            </button>
+            <form class="command-form" id="command-form">
+              <label class="sr-only" for="command-input">Digite um comando</label>
+              <span class="command-prefix" aria-hidden="true">&gt;</span>
+              <label class="sr-only" for="ai-mode">Modo de processamento</label>
+              <select class="ai-mode-select" id="ai-mode" title="Modo de processamento">
+                <option value="turbo">TURBO</option>
+                <option value="full-intelligence">FULL</option>
+              </select>
+              <input id="command-input" name="message" maxlength="4000" autocomplete="off" placeholder="DIGITE UM COMANDO..." required />
+              <span class="input-hint">ENTER ↵</span>
+              <button class="send-button" id="send-button" type="submit" aria-label="Enviar comando" title="Enviar comando">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12 20 4l-5 16-3-7-8-1Z"/><path d="m12 13 8-9"/></svg>
+              </button>
+            </form>
+            <button class="voice-stop-button" id="voice-stop-button" type="button" disabled>
+              <span aria-hidden="true">■</span> PARAR ÁUDIO
+            </button>
+          </section>
+
           <section class="conversation-panel" aria-label="Histórico de conversa">
             <div class="conversation-heading"><span>REGISTRO DE SESSÃO</span><span id="message-count">00 / VOLÁTIL</span><button class="clear-session" id="clear-conversation" type="button">LIMPAR</button></div>
             <div class="conversation-feed" id="conversation-feed" aria-live="polite">
@@ -261,29 +285,6 @@
           </section>
         </aside>
 
-        <footer class="command-dock">
-          <div class="voice-status" id="voice-status-label"><span class="voice-led"></span><span id="voice-status-text">VOZ AUTOMÁTICA ATIVA</span></div>
-          <button class="mic-button" id="microphone-button" type="button" aria-label="Iniciar reconhecimento de voz" aria-pressed="false" title="Falar um comando">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3h8v11H8zM5 11v1a7 7 0 0 0 14 0v-1M12 19v2m-4 0h8"/></svg>
-          </button>
-          <form class="command-form" id="command-form">
-            <label class="sr-only" for="command-input">Digite um comando</label>
-            <span class="command-prefix" aria-hidden="true">&gt;</span>
-            <label class="sr-only" for="ai-mode">Modo de processamento</label>
-            <select class="ai-mode-select" id="ai-mode" title="Modo de processamento">
-              <option value="turbo">TURBO</option>
-              <option value="full-intelligence">FULL</option>
-            </select>
-            <input id="command-input" name="message" maxlength="4000" autocomplete="off" placeholder="DIGITE UM COMANDO..." required />
-            <span class="input-hint">ENTER ↵</span>
-            <button class="send-button" id="send-button" type="submit" aria-label="Enviar comando" title="Enviar comando">
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12 20 4l-5 16-3-7-8-1Z"/><path d="m12 13 8-9"/></svg>
-            </button>
-          </form>
-          <button class="voice-stop-button" id="voice-stop-button" type="button" disabled>
-            <span aria-hidden="true">■</span> PARAR ÁUDIO
-          </button>
-        </footer>
       </main>
 
       <div class="privacy-modal" id="privacy-modal" hidden>
