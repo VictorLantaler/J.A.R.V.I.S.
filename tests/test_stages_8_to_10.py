@@ -5,7 +5,10 @@ import tempfile
 from pathlib import Path
 
 import pytest
+from fastapi.testclient import TestClient
 
+from backend.app.api.routes import automation as automation_route
+from backend.app.main import app
 from backend.app.automation.engine import AutomationEngine, AutomationError
 from backend.app.research.engine import ResearchEngine, ResearchError
 from backend.app.security.engine import SecurityEngine, SecurityState
@@ -89,3 +92,45 @@ def test_automation_rejects_actions_outside_allowlist() -> None:
 
         with pytest.raises(AutomationError, match="allowlist"):
             automation.create_task("run_shell", {"command": "echo unsafe"})
+
+
+def test_automation_api_persists_status_history_and_statistics(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    with tempfile.TemporaryDirectory() as directory:
+        store = ConversationStore(Path(directory) / "jarvis.sqlite3")
+        state = SecurityState()
+        engine = AutomationEngine(store, SecurityEngine(store, state), state)
+        monkeypatch.setattr(automation_route, "_engine", lambda: engine)
+
+        with TestClient(app) as client:
+            created = client.post("/api/automation/tasks", json={"action": "system_status"})
+            task_id = created.json()["task_id"]
+            pending = client.get("/api/automation/tasks").json()
+            approved = client.post(f"/api/automation/tasks/{task_id}/approve")
+            executed = client.post(f"/api/automation/tasks/{task_id}/run")
+            failed_task = client.post(
+                "/api/automation/tasks",
+                json={"action": "research_fetch", "payload": {"url": "http://127.0.0.1/report"}},
+            ).json()["task_id"]
+            client.post(f"/api/automation/tasks/{failed_task}/approve")
+            failed_execution = client.post(f"/api/automation/tasks/{failed_task}/run")
+            cancelled_task = client.post(
+                "/api/automation/tasks",
+                json={"action": "system_status"},
+            ).json()["task_id"]
+            cancelled = client.post(f"/api/automation/tasks/{cancelled_task}/cancel")
+            dashboard = client.get("/api/automation/tasks").json()
+
+        assert created.status_code == 200
+        assert pending["tasks"][0]["status"] == "pending"
+        assert approved.status_code == 200
+        assert executed.status_code == 200
+        assert failed_execution.status_code == 400
+        assert cancelled.status_code == 200
+        statuses = {task["id"]: task["status"] for task in dashboard["tasks"]}
+        assert statuses[task_id] == "completed"
+        assert statuses[failed_task] == "failed"
+        assert statuses[cancelled_task] == "cancelled"
+        assert dashboard["stats"] == {"total": 2, "completed": 1, "pending": 0, "errors": 1}
+        assert [execution["outcome"] for execution in dashboard["history"]] == ["failed", "success"]

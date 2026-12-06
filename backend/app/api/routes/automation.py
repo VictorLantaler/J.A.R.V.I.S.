@@ -29,7 +29,12 @@ def _engine() -> AutomationEngine:
 
 @router.get("/tasks")
 def list_tasks() -> dict[str, object]:
-    return {"tasks": _engine().store.list_automation_tasks()}
+    store = _engine().store
+    return {
+        "tasks": store.list_automation_tasks(),
+        "history": store.list_automation_executions(),
+        "stats": store.automation_task_stats(),
+    }
 
 
 @router.post("/tasks")

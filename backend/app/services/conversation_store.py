@@ -304,7 +304,19 @@ class ConversationStore:
                 """
                 UPDATE automation_tasks
                 SET enabled=0, status='cancelled', updated_at=datetime('now')
-                WHERE id=? AND status!='completed'
+                WHERE id=? AND status IN ('pending', 'approved')
+                """,
+                (task_id,),
+            )
+            return cursor.rowcount > 0
+
+    def start_automation_task(self, task_id: str) -> bool:
+        with self._lock, closing(self._connect()) as connection, connection:
+            cursor = connection.execute(
+                """
+                UPDATE automation_tasks
+                SET status='running', last_run=datetime('now'), updated_at=datetime('now')
+                WHERE id=? AND enabled=1 AND approved=1 AND status!='running'
                 """,
                 (task_id,),
             )
@@ -339,6 +351,54 @@ class ConversationStore:
                 task["payload"] = {}
             tasks.append(task)
         return tasks
+
+    def list_automation_executions(self, limit: int = 10) -> list[dict[str, Any]]:
+        limit = max(1, min(limit, 100))
+        with self._lock, closing(self._connect()) as connection:
+            rows = connection.execute(
+                """
+                SELECT e.id, e.task_id, t.action, e.result, e.outcome, e.created_at
+                FROM automation_executions AS e
+                JOIN automation_tasks AS t ON t.id = e.task_id
+                ORDER BY e.created_at DESC, e.rowid DESC
+                LIMIT ?
+                """,
+                (limit,),
+            ).fetchall()
+        executions: list[dict[str, Any]] = []
+        for row in rows:
+            execution = dict(row)
+            try:
+                execution["result"] = json.loads(str(execution["result"]))
+            except json.JSONDecodeError:
+                execution["result"] = {}
+            executions.append(execution)
+        return executions
+
+    def automation_task_stats(self) -> dict[str, int]:
+        with self._lock, closing(self._connect()) as connection:
+            row = connection.execute(
+                """
+                SELECT
+                    COUNT(*) AS total,
+                    SUM(CASE WHEN outcome='success' THEN 1 ELSE 0 END) AS completed,
+                    SUM(CASE WHEN outcome='failed' THEN 1 ELSE 0 END) AS errors
+                FROM automation_executions
+                """
+            ).fetchone()
+            pending = connection.execute(
+                """
+                SELECT COUNT(*) AS total
+                FROM automation_tasks
+                WHERE enabled=1 AND status IN ('pending', 'approved')
+                """
+            ).fetchone()
+        return {
+            "total": int(row["total"] or 0),
+            "completed": int(row["completed"] or 0),
+            "pending": int(pending["total"] or 0),
+            "errors": int(row["errors"] or 0),
+        }
 
     def record_automation_execution(
         self,

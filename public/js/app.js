@@ -13,6 +13,12 @@ const voiceStopButton = document.querySelector("#voice-stop-button");
 const privacyModal = document.querySelector("#privacy-modal");
 const notificationList = document.querySelector("#notification-list");
 const notificationCount = document.querySelector("#notification-count");
+const taskCreateForm = document.querySelector("#task-create-form");
+const taskAction = document.querySelector("#task-action");
+const taskPayload = document.querySelector("#task-payload");
+const taskList = document.querySelector("#task-list");
+const taskHistory = document.querySelector("#task-history");
+const taskServiceStatus = document.querySelector("#task-service-status");
 const startedAt = Date.now();
 const LISBON_TIME_ZONE = "Europe/Lisbon";
 
@@ -23,9 +29,24 @@ let weatherLookupPending = false;
 let weatherCoordinates = null;
 let recognition = null;
 let notificationTotal = 1;
+let taskRefreshInFlight = false;
 let activeAudio = null;
 let activeSpeechItem = null;
 const speechQueue = [];
+const taskActionLabels = {
+  research_fetch: "PESQUISAR URL",
+  system_status: "ESTADO DO SISTEMA",
+  system_processes: "PROCESSOS DO SISTEMA",
+  memory_export: "EXPORTAR CONVERSA",
+};
+const taskStatusLabels = {
+  pending: "PENDENTE",
+  approved: "APROVADA",
+  running: "EM EXECUÇÃO",
+  completed: "CONCLUÍDA",
+  failed: "ERRO",
+  cancelled: "CANCELADA",
+};
 let currentLisbonDate = getLisbonDate();
 let selectedCalendarDate = dateKey(currentLisbonDate);
 let displayedCalendarMonth = new Date(Date.UTC(currentLisbonDate.year, currentLisbonDate.month - 1, 1));
@@ -283,6 +304,198 @@ function appendConversationEntry(entry) {
   feed.append(entry);
   if (wasAtBottom) feed.scrollTop = feed.scrollHeight;
 }
+
+function formatTaskTime(value) {
+  if (!value) return "--:--";
+  const timestamp = String(value).includes("T")
+    ? String(value)
+    : `${String(value).replace(" ", "T")}Z`;
+  const date = new Date(timestamp);
+  if (Number.isNaN(date.getTime())) return "--:--";
+  return new Intl.DateTimeFormat("pt-PT", {
+    timeZone: LISBON_TIME_ZONE,
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  }).format(date);
+}
+
+function createTaskActionButton(label, action, taskId) {
+  const button = document.createElement("button");
+  button.className = "task-action-button";
+  button.type = "button";
+  button.textContent = label;
+  button.dataset.taskAction = action;
+  button.dataset.taskId = taskId;
+  return button;
+}
+
+function renderTaskItem(task) {
+  const item = document.createElement("article");
+  item.className = "task-item";
+  item.dataset.status = task.status;
+  const heading = document.createElement("div");
+  heading.className = "task-item-heading";
+  const name = document.createElement("strong");
+  name.textContent = taskActionLabels[task.action] || task.action;
+  const status = document.createElement("span");
+  status.className = "task-status";
+  status.textContent = taskStatusLabels[task.status] || task.status.toUpperCase();
+  heading.append(name, status);
+
+  const meta = document.createElement("div");
+  meta.className = "task-item-meta";
+  const started = document.createElement("span");
+  started.textContent = `${task.last_run ? "INÍCIO" : "CRIADA"} ${formatTaskTime(task.last_run || task.created_at)}`;
+  meta.append(started);
+  item.append(heading, meta);
+
+  if (task.status === "pending" || task.status === "approved") {
+    const actions = document.createElement("div");
+    actions.className = "task-item-actions";
+    actions.append(createTaskActionButton(
+      task.status === "pending" ? "APROVAR" : "EXECUTAR",
+      task.status === "pending" ? "approve" : "run",
+      task.id,
+    ));
+    actions.append(createTaskActionButton("CANCELAR", "cancel", task.id));
+    item.append(actions);
+  }
+  return item;
+}
+
+function renderTaskHistory(executions) {
+  taskHistory.replaceChildren();
+  if (!executions.length) {
+    const empty = document.createElement("p");
+    empty.className = "task-empty";
+    empty.textContent = "Sem execuções registadas.";
+    taskHistory.append(empty);
+    return;
+  }
+
+  executions.forEach((execution) => {
+    const item = document.createElement("article");
+    item.className = "task-history-item";
+    item.dataset.outcome = execution.outcome;
+    const heading = document.createElement("div");
+    heading.className = "task-history-heading";
+    const name = document.createElement("strong");
+    name.textContent = taskActionLabels[execution.action] || execution.action;
+    const status = document.createElement("span");
+    status.className = "task-status";
+    status.textContent = execution.outcome === "success" ? "CONCLUÍDA" : "ERRO";
+    heading.append(name, status);
+    const meta = document.createElement("div");
+    meta.className = "task-history-meta";
+    meta.textContent = `CONCLUÍDA ${formatTaskTime(execution.created_at)}`;
+    const result = document.createElement("pre");
+    result.className = "task-history-result";
+    result.textContent = JSON.stringify(execution.result, null, 2);
+    item.append(heading, meta, result);
+    taskHistory.append(item);
+  });
+}
+
+async function readTaskResponse(response) {
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    throw new Error(result.error || result.detail || `Serviço Python respondeu HTTP ${response.status}.`);
+  }
+  return result;
+}
+
+async function refreshTaskDashboard() {
+  if (taskRefreshInFlight || document.hidden) return;
+  taskRefreshInFlight = true;
+  try {
+    const response = await fetch("/api/automation/tasks", { cache: "no-store" });
+    const dashboard = await readTaskResponse(response);
+    const tasks = Array.isArray(dashboard.tasks) ? dashboard.tasks : [];
+    const activeTasks = tasks.filter((task) => ["pending", "approved", "running"].includes(task.status));
+    const stats = dashboard.stats || {};
+    document.querySelector("#task-stat-total").textContent = String(stats.total ?? 0);
+    document.querySelector("#task-stat-completed").textContent = String(stats.completed ?? 0);
+    document.querySelector("#task-stat-pending").textContent = String(stats.pending ?? 0);
+    document.querySelector("#task-stat-errors").textContent = String(stats.errors ?? 0);
+    document.querySelector("#task-queue-count").textContent = String(activeTasks.length).padStart(2, "0");
+    taskList.replaceChildren();
+    if (activeTasks.length) {
+      activeTasks.forEach((task) => taskList.append(renderTaskItem(task)));
+    } else {
+      const empty = document.createElement("p");
+      empty.className = "task-empty";
+      empty.textContent = "Nenhuma tarefa pendente ou em execução.";
+      taskList.append(empty);
+    }
+    renderTaskHistory(Array.isArray(dashboard.history) ? dashboard.history : []);
+    taskServiceStatus.textContent = "LIGADO";
+    taskServiceStatus.classList.remove("task-service-error");
+  } catch (error) {
+    taskServiceStatus.textContent = "PYTHON OFFLINE";
+    taskServiceStatus.classList.add("task-service-error");
+    document.querySelector("#task-queue-count").textContent = "--";
+    const empty = document.createElement("p");
+    empty.className = "task-empty task-service-error";
+    empty.textContent = error.message;
+    taskList.replaceChildren(empty);
+  } finally {
+    taskRefreshInFlight = false;
+  }
+}
+
+taskCreateForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  let payload = {};
+  if (taskPayload.value.trim()) {
+    try {
+      payload = JSON.parse(taskPayload.value);
+    } catch {
+      showToast("O payload da tarefa precisa ser um objeto JSON válido.");
+      taskPayload.focus();
+      return;
+    }
+    if (!payload || Array.isArray(payload) || typeof payload !== "object") {
+      showToast("O payload da tarefa precisa ser um objeto JSON.");
+      taskPayload.focus();
+      return;
+    }
+  }
+
+  const submitButton = taskCreateForm.querySelector("button[type='submit']");
+  submitButton.disabled = true;
+  try {
+    const response = await fetch("/api/automation/tasks", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: taskAction.value, payload }),
+    });
+    await readTaskResponse(response);
+    taskPayload.value = "";
+    await refreshTaskDashboard();
+  } catch (error) {
+    showToast(error.message);
+  } finally {
+    submitButton.disabled = false;
+  }
+});
+
+taskList.addEventListener("click", async (event) => {
+  const button = event.target.closest("[data-task-action]");
+  if (!button || button.disabled) return;
+  const { taskAction: action, taskId } = button.dataset;
+  button.disabled = true;
+  try {
+    const response = await fetch(`/api/automation/tasks/${encodeURIComponent(taskId)}/${action}`, {
+      method: "POST",
+    });
+    await readTaskResponse(response);
+    await refreshTaskDashboard();
+  } catch (error) {
+    showToast(error.message);
+    await refreshTaskDashboard();
+  }
+});
 
 function setVoiceStatus(message, state = "") {
   voiceStatusText.textContent = message;
@@ -934,6 +1147,10 @@ setupPrivacyDialog();
 initializeBootSequence();
 void loadSystemStatus();
 void updateSystemMonitor();
+void refreshTaskDashboard();
+window.setInterval(() => {
+  void refreshTaskDashboard();
+}, 4000);
 window.setInterval(() => {
   if (!document.hidden) void updateSystemMonitor();
 }, 5000);

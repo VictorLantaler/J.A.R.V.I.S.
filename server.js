@@ -252,6 +252,27 @@ export function createApp({
   });
   app.use(express.json({ limit: "16kb", strict: true }));
 
+  app.use("/api/automation", async (request, response) => {
+    if (!fastapiUrl) {
+      response.status(503).json({ error: "O serviço Python de automação não está ligado." });
+      return;
+    }
+    try {
+      const upstream = await fetcher(`${fastapiUrl}${request.originalUrl}`, {
+        method: request.method,
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
+        ...(request.method === "GET" ? {} : { body: JSON.stringify(request.body ?? {}) }),
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      });
+      response
+        .status(upstream.status)
+        .type(upstream.headers.get("content-type") || "application/json")
+        .send(await upstream.text());
+    } catch {
+      response.status(503).json({ error: "Não foi possível contactar o serviço Python de automação." });
+    }
+  });
+
   app.get("/api/system/metrics", (_request, response) => {
     const memoryTotalBytes = os.totalmem();
     const memoryFreeBytes = os.freemem();

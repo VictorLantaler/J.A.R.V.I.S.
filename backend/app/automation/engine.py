@@ -74,6 +74,8 @@ class AutomationEngine:
             raise AutomationError("Tarefa não encontrada.")
         if not task["approved"] or not task["enabled"]:
             raise AutomationError("A tarefa requer aprovação antes da execução.")
+        if not self.store.start_automation_task(task_id):
+            raise AutomationError("A tarefa já está em execução ou não pode ser iniciada.")
 
         payload = task["payload"]
         action = task["action"]
@@ -95,7 +97,7 @@ class AutomationEngine:
                 result = MemoryEngine(self.store).export_conversation(conversation_id)
             else:
                 raise AutomationError("A ação solicitada não está disponível.")
-        except (AutomationError, ResearchError, KeyError, ValueError) as error:
+        except Exception as error:
             self.store.record_automation_execution(
                 task_id,
                 {"error": str(error)},

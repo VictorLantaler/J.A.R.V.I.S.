@@ -141,6 +141,35 @@
             <div class="panel-rule"></div>
             <div class="data-line"><span>EVENTOS DO DIA</span><strong class="muted-value" id="calendar-events">NÃO CONFIGURADO</strong></div>
           </section>
+
+          <section class="hud-panel system-monitor-panel" aria-labelledby="system-monitor-heading">
+            <div class="panel-heading">
+              <span class="section-index">SYS</span>
+              <h2 id="system-monitor-heading">MONITORIZAÇÃO DO SISTEMA</h2>
+              <span class="panel-live"><i></i> AO VIVO</span>
+            </div>
+            <div class="system-metrics" aria-live="polite">
+              <div class="system-metric"><span>CPU</span><strong id="system-cpu">N/D</strong></div>
+              <div class="system-metric"><span>RAM</span><strong id="system-memory">N/D</strong></div>
+              <div class="system-metric"><span>LATÊNCIA</span><strong id="system-latency">N/D</strong></div>
+              <div class="system-metric"><span>REDE</span><strong class="system-network" id="system-network"><i></i>N/D</strong></div>
+            </div>
+            <div class="system-activity">
+              <div class="system-activity-heading"><span>ATIVIDADE DO SISTEMA</span><span>CPU · REAL</span></div>
+              <svg class="system-activity-chart" viewBox="0 0 200 28" role="img" aria-label="Atividade de CPU; à espera de dados reais">
+                <path class="system-chart-grid" d="M0 7H200M0 14H200M0 21H200M50 0V28M100 0V28M150 0V28" />
+                <path class="system-chart-area" id="system-chart-area" d="" />
+                <path class="system-chart-line" id="system-chart-line" d="" />
+              </svg>
+            </div>
+            <div class="system-waveform" aria-label="Waveform decorativo, não representa uma métrica do sistema">
+              <span>WAVEFORM · VISUAL</span>
+              <svg viewBox="0 0 200 18" aria-hidden="true">
+                <path class="system-wave system-wave-back" d="M0 9H12L17 5 22 13 27 3 32 15 37 6 42 11 47 8H60L65 4 70 14 75 2 80 16 85 6 90 12 95 8H108L113 5 118 13 123 3 128 15 133 6 138 11 143 8H156L161 4 166 14 171 2 176 16 181 6 186 12 191 8H200" />
+                <path class="system-wave system-wave-front" d="M0 9H9L14 12 19 5 24 14 29 4 34 12 39 7 44 10H57L62 13 67 5 72 14 77 3 82 13 87 6 92 11H105L110 8 115 14 120 4 125 15 130 5 135 12 140 7H153L158 11 163 4 168 15 173 5 178 13 183 6 188 10H200" />
+              </svg>
+            </div>
+          </section>
         </aside>
 
         <section class="center-stage" aria-label="Núcleo e conversa J.A.R.V.I.S.">
@@ -183,14 +212,14 @@
             <button class="mic-button" id="microphone-button" type="button" aria-label="Iniciar reconhecimento de voz" aria-pressed="false" title="Falar um comando">
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3h8v11H8zM5 11v1a7 7 0 0 0 14 0v-1M12 19v2m-4 0h8"/></svg>
             </button>
+            <label class="sr-only" for="ai-mode">Modo de processamento</label>
+            <select class="ai-mode-select" id="ai-mode" title="Modo de processamento">
+              <option value="turbo">TURBO</option>
+              <option value="full-intelligence">FULL</option>
+            </select>
             <form class="command-form" id="command-form">
               <label class="sr-only" for="command-input">Digite um comando</label>
               <span class="command-prefix" aria-hidden="true">&gt;</span>
-              <label class="sr-only" for="ai-mode">Modo de processamento</label>
-              <select class="ai-mode-select" id="ai-mode" title="Modo de processamento">
-                <option value="turbo">TURBO</option>
-                <option value="full-intelligence">FULL</option>
-              </select>
               <input id="command-input" name="message" maxlength="4000" autocomplete="off" placeholder="DIGITE UM COMANDO..." required />
               <span class="input-hint">ENTER ↵</span>
               <button class="send-button" id="send-button" type="submit" aria-label="Enviar comando" title="Enviar comando">
@@ -198,7 +227,7 @@
               </button>
             </form>
             <button class="voice-stop-button" id="voice-stop-button" type="button" disabled>
-              <span aria-hidden="true">■</span> PARAR ÁUDIO
+              PARAR ÁUDIO
             </button>
           </section>
 
@@ -255,32 +284,39 @@
             <div class="diagnostic-line"><span>CONTEXTO</span><span class="diagnostic-value"><i class="diagnostic-led ok"></i> VOLÁTIL</span></div>
           </section>
 
-          <section class="hud-panel system-monitor-panel" aria-labelledby="system-monitor-heading">
+          <section class="hud-panel task-manager-panel" aria-labelledby="tasks-heading">
             <div class="panel-heading">
               <span class="section-index">08</span>
-              <h2 id="system-monitor-heading">MONITORIZAÇÃO DO SISTEMA</h2>
-              <span class="panel-live"><i></i> AO VIVO</span>
+              <h2 id="tasks-heading">GESTOR DE TAREFAS</h2>
+              <span class="panel-live" id="task-service-status">PYTHON</span>
             </div>
-            <div class="system-metrics" aria-live="polite">
-              <div class="system-metric"><span>CPU</span><strong id="system-cpu">N/D</strong></div>
-              <div class="system-metric"><span>RAM</span><strong id="system-memory">N/D</strong></div>
-              <div class="system-metric"><span>LATÊNCIA</span><strong id="system-latency">N/D</strong></div>
-              <div class="system-metric"><span>REDE</span><strong class="system-network" id="system-network"><i></i>N/D</strong></div>
+            <div class="task-stat-grid" aria-label="Estatísticas de tarefas">
+              <div><strong id="task-stat-total">0</strong><span>EXECUTADAS</span></div>
+              <div><strong id="task-stat-completed">0</strong><span>CONCLUÍDAS</span></div>
+              <div><strong id="task-stat-pending">0</strong><span>PENDENTES</span></div>
+              <div><strong id="task-stat-errors">0</strong><span>ERROS</span></div>
             </div>
-            <div class="system-activity">
-              <div class="system-activity-heading"><span>ATIVIDADE DO SISTEMA</span><span>CPU · REAL</span></div>
-              <svg class="system-activity-chart" viewBox="0 0 200 28" role="img" aria-label="Atividade de CPU; à espera de dados reais">
-                <path class="system-chart-grid" d="M0 7H200M0 14H200M0 21H200M50 0V28M100 0V28M150 0V28" />
-                <path class="system-chart-area" id="system-chart-area" d="" />
-                <path class="system-chart-line" id="system-chart-line" d="" />
-              </svg>
+            <form class="task-create-form" id="task-create-form">
+              <label class="sr-only" for="task-action">Ação autorizada</label>
+              <select id="task-action" required>
+                <option value="system_status">ESTADO DO SISTEMA</option>
+                <option value="system_processes">PROCESSOS DO SISTEMA</option>
+                <option value="research_fetch">PESQUISAR URL</option>
+                <option value="memory_export">EXPORTAR CONVERSA</option>
+              </select>
+              <label class="sr-only" for="task-payload">Dados da tarefa em JSON</label>
+              <input id="task-payload" autocomplete="off" placeholder="PAYLOAD JSON (OPCIONAL)" />
+              <button type="submit" aria-label="Criar tarefa" title="Criar tarefa">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+              </button>
+            </form>
+            <div class="task-section-heading"><span>FILA / EXECUÇÃO</span><span id="task-queue-count">00</span></div>
+            <div class="task-list" id="task-list" aria-live="polite">
+              <p class="task-empty">A ligar ao serviço Python...</p>
             </div>
-            <div class="system-waveform" aria-label="Waveform decorativo, não representa uma métrica do sistema">
-              <span>WAVEFORM · VISUAL</span>
-              <svg viewBox="0 0 200 18" aria-hidden="true">
-                <path class="system-wave system-wave-back" d="M0 9H12L17 5 22 13 27 3 32 15 37 6 42 11 47 8H60L65 4 70 14 75 2 80 16 85 6 90 12 95 8H108L113 5 118 13 123 3 128 15 133 6 138 11 143 8H156L161 4 166 14 171 2 176 16 181 6 186 12 191 8H200" />
-                <path class="system-wave system-wave-front" d="M0 9H9L14 12 19 5 24 14 29 4 34 12 39 7 44 10H57L62 13 67 5 72 14 77 3 82 13 87 6 92 11H105L110 8 115 14 120 4 125 15 130 5 135 12 140 7H153L158 11 163 4 168 15 173 5 178 13 183 6 188 10H200" />
-              </svg>
+            <div class="task-section-heading history-heading"><span>HISTÓRICO RECENTE</span></div>
+            <div class="task-history" id="task-history" aria-live="polite">
+              <p class="task-empty">A carregar histórico...</p>
             </div>
           </section>
         </aside>

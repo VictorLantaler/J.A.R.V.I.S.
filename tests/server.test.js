@@ -159,6 +159,38 @@ test("serves the HUD assets and truthful status without secrets", async () => {
   });
 });
 
+test("proxies task management only to the configured Python service", async () => {
+  const requests = [];
+  await withServer({
+    env: { ...TEST_ENV, JARVIS_FASTAPI_URL: "http://python.local" },
+    fetcher: async (url, options) => {
+      requests.push({ url, options });
+      return new Response(JSON.stringify({ tasks: [], history: [], stats: {} }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    },
+  }, async (baseUrl) => {
+    const response = await fetch(`${baseUrl}/api/automation/tasks`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "system_status", payload: {} }),
+    });
+    assert.equal(response.status, 200);
+    assert.equal(requests[0].url, "http://python.local/api/automation/tasks");
+    assert.deepEqual(JSON.parse(requests[0].options.body), {
+      action: "system_status",
+      payload: {},
+    });
+  });
+
+  await withServer({ env: TEST_ENV }, async (baseUrl) => {
+    const response = await fetch(`${baseUrl}/api/automation/tasks`);
+    assert.equal(response.status, 503);
+    assert.match((await response.json()).error, /serviço Python/);
+  });
+});
+
 test("system CPU utilization becomes available from real CPU time deltas", async () => {
   await withServer({ env: TEST_ENV }, async (baseUrl) => {
     const first = await fetch(`${baseUrl}/api/system/metrics`).then((response) => response.json());
