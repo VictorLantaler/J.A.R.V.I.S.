@@ -678,7 +678,7 @@ function playNextSpeech() {
   }
   if (!item) {
     voiceStopButton.disabled = true;
-    if (!hadError) setVoiceStatus("VOZ AUTOMÁTICA ATIVA");
+    if (!hadError) setVoiceStatus("FISH AUDIO PRONTO");
     if (currentState === "speaking") setAssistantState("standby");
     if (currentState !== "processing" && currentState !== "listening") setTelemetryActive(false);
     return;
@@ -696,7 +696,7 @@ function playNextSpeech() {
       if (speechQueue.length) playNextSpeech();
       else {
         voiceStopButton.disabled = true;
-        setVoiceStatus("VOZ AUTOMÁTICA ATIVA");
+        setVoiceStatus("VOZ DO NAVEGADOR PRONTA");
         if (currentState === "speaking") setAssistantState("standby");
         if (currentState !== "processing" && currentState !== "listening") setTelemetryActive(false);
       }
@@ -734,7 +734,7 @@ function playNextSpeech() {
     if (speechQueue.length) playNextSpeech();
     else {
       voiceStopButton.disabled = true;
-      setVoiceStatus("VOZ AUTOMÁTICA ATIVA");
+      setVoiceStatus("FISH AUDIO PRONTO");
       if (currentState === "speaking") setAssistantState("standby");
     }
   });
@@ -810,7 +810,7 @@ function stopSpeech() {
     activeSpeechItem = null;
   }
   voiceStopButton.disabled = true;
-  setVoiceStatus("VOZ AUTOMÁTICA ATIVA");
+  setVoiceStatus("ÁUDIO PARADO");
   if (currentState === "speaking") setAssistantState("standby");
 }
 
@@ -849,7 +849,7 @@ async function loadSystemStatus() {
     voiceStatus.textContent = status.voice.configured ? "CONFIGURADO" : "OFFLINE";
     voiceStatus.className = `module-status ${status.voice.configured ? "ready" : "unavailable"}`;
     document.querySelector("#voice-orb").classList.toggle("configured", status.voice.configured);
-    setVoiceStatus(status.voice.configured ? "VOZ AUTOMÁTICA ATIVA" : "FISH AUDIO NÃO CONFIGURADO", status.voice.configured ? "" : "unavailable");
+    setVoiceStatus(status.voice.configured ? "FISH AUDIO CONFIGURADO" : "FISH AUDIO NÃO CONFIGURADO", status.voice.configured ? "" : "unavailable");
     document.querySelector("#provider-note").textContent = status.ai.configured
       ? "Credenciais presentes no servidor; conexão real será verificada ao enviar um comando."
       : "IA não configurada. O assistente não simula respostas quando o serviço está indisponível.";
@@ -1001,9 +1001,17 @@ async function submitCommand(message) {
       setAssistantState("speaking", "Preparando reprodução Fish Audio");
       setTelemetryActive(true);
       enqueueSpeech(result.audioUrl);
-    } else if (!enqueueLocalSpeech(result.answer)) {
-      if (currentState === "processing") setAssistantState("standby");
+    } else if (result.local) {
+      if (!enqueueLocalSpeech(result.answer)) {
+        if (currentState === "processing") setAssistantState("standby");
+        setTelemetryActive(false);
+      }
+    } else {
+      const voiceError = result.voiceError || "O servidor não devolveu áudio do Fish Audio.";
+      setVoiceStatus("FISH AUDIO INDISPONÍVEL", "unavailable");
+      setAssistantState("standby");
       setTelemetryActive(false);
+      showToast(voiceError);
     }
   } catch (error) {
     addEntry("SISTEMA", error.message, { isError: true });

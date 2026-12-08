@@ -13,6 +13,9 @@
   --dim: #4a535b;
   --green: #b7dca8;
   --red: #ff6257;
+  --holo-cyan: #78d7e3;
+  --holo-cyan-soft: rgba(120, 215, 227, .18);
+  --holo-cyan-glow: rgba(120, 215, 227, .36);
   --mono: "IBM Plex Mono", "SFMono-Regular", Consolas, monospace;
   --display: "Barlow Condensed", "Arial Narrow", sans-serif;
   font-family: var(--mono);
@@ -3531,9 +3534,9 @@ body {
 
 .task-manager-panel {
   display: flex;
-  min-height: 190px;
-  max-height: 44vh;
-  flex: 1 0 220px;
+  min-height: 95px;
+  max-height: 22vh;
+  flex: 1 0 110px;
   flex-direction: column;
   gap: 8px;
   overflow-x: hidden;
@@ -4002,8 +4005,8 @@ body {
 
 @media (max-width: 1000px) {
   .task-manager-panel {
-    max-height: none;
-    flex-basis: auto;
+    max-height: 22vh;
+    flex-basis: 110px;
   }
 }
 
@@ -4608,5 +4611,369 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .core-controls {
     transition: none;
+  }
+}
+
+/* Premium holographic finish */
+.app-shell {
+  background:
+    radial-gradient(circle at 16% 26%, rgba(255, 215, 140, .065) 0 1px, transparent 2px),
+    radial-gradient(circle at 83% 72%, rgba(120, 215, 227, .055) 0 1px, transparent 2px),
+    linear-gradient(rgba(226, 231, 235, .018) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(226, 231, 235, .018) 1px, transparent 1px),
+    #050608;
+  background-size: 137px 149px, 173px 163px, 88px 88px, 88px 88px, auto;
+}
+
+.app-shell::before {
+  background:
+    radial-gradient(ellipse at center, transparent 35%, rgba(0, 0, 0, .3) 100%),
+    linear-gradient(115deg, transparent 0 49.97%, rgba(201, 163, 74, .025) 50%, transparent 50.03%);
+}
+
+.topbar {
+  border-bottom-color: rgba(201, 163, 74, .24);
+  background: linear-gradient(90deg, transparent, rgba(120, 215, 227, .035), transparent);
+}
+
+.hud-panel {
+  border-color: rgba(201, 163, 74, .28);
+  border-radius: 4px;
+  background:
+    linear-gradient(122deg, rgba(255, 255, 255, .035), transparent 38%, transparent 78%, rgba(120, 215, 227, .014)),
+    linear-gradient(140deg, rgba(20, 23, 27, .91), rgba(5, 8, 11, .89));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, .045),
+    inset 0 0 30px rgba(201, 163, 74, .025),
+    0 16px 36px rgba(0, 0, 0, .32);
+  backdrop-filter: blur(16px) saturate(112%);
+  transition: border-color .24s ease, box-shadow .24s ease, transform .24s ease;
+}
+
+.hud-panel::before,
+.hud-panel::after {
+  border-color: rgba(232, 198, 120, .82);
+  filter: drop-shadow(0 0 5px rgba(201, 163, 74, .24));
+}
+
+.task-manager-panel {
+  border-color: rgba(201, 163, 74, .32);
+  border-radius: 4px;
+  background:
+    linear-gradient(122deg, rgba(255, 255, 255, .028), transparent 40%, transparent 78%, rgba(120, 215, 227, .012)),
+    linear-gradient(rgba(201, 163, 74, .018) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(201, 163, 74, .018) 1px, transparent 1px),
+    linear-gradient(145deg, rgba(10, 10, 9, .94), rgba(3, 3, 3, .96));
+  background-size: auto, 12px 12px, 12px 12px, auto;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, .04),
+    inset 0 0 24px rgba(201, 163, 74, .025),
+    0 14px 30px rgba(0, 0, 0, .3);
+}
+
+@media (hover: hover) {
+  .hud-panel:hover {
+    z-index: 2;
+    transform: translateY(-2px);
+    border-color: rgba(224, 190, 110, .46);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, .055),
+      inset 0 0 34px rgba(201, 163, 74, .035),
+      0 18px 38px rgba(0, 0, 0, .38),
+      0 0 18px rgba(201, 163, 74, .045);
+  }
+}
+
+.hud-panel:focus-within {
+  border-color: rgba(201, 163, 74, .52);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, .05),
+    0 0 0 1px rgba(201, 163, 74, .08),
+    0 16px 34px rgba(0, 0, 0, .32);
+}
+
+.side-column .hud-panel:not(.task-manager-panel) :is(
+  .clock-date,
+  .data-line,
+  .data-line strong,
+  .weather-condition,
+  .weather-place,
+  .weather-details div,
+  .weather-details strong,
+  .text-action,
+  .micro-copy,
+  .calendar-day-name,
+  .calendar-day,
+  .identity-lockup p,
+  .module-copy strong,
+  .module-copy span,
+  .notification-item strong,
+  .notification-item span,
+  .notification-item time,
+  .diagnostic-line,
+  .diagnostic-value
+) {
+  font-size: clamp(8px, 3cqi, 10px);
+}
+
+.side-column .hud-panel:not(.task-manager-panel) .panel-heading h2 {
+  font-size: clamp(9px, 3.2cqi, 11px);
+}
+
+.side-column .hud-panel:not(.task-manager-panel) .section-index,
+.side-column .hud-panel:not(.task-manager-panel) .panel-live,
+.side-column .hud-panel:not(.task-manager-panel) .module-status {
+  font-size: clamp(8px, 2.8cqi, 9px);
+}
+
+.center-stage {
+  background: none;
+}
+
+.center-stage::before,
+.center-stage::after {
+  display: none;
+}
+
+.center-meta,
+.state-subtitle,
+.state-clock {
+  color: #a9afb2;
+}
+
+.core-wrap {
+  isolation: isolate;
+  background: none;
+}
+
+.core-grid {
+  display: none;
+}
+
+.core-vignette {
+  background: none;
+}
+
+.core-grid {
+  opacity: .48;
+  background:
+    repeating-radial-gradient(ellipse at center, transparent 0 27px, rgba(221, 165, 55, .09) 28px 29px, transparent 30px 56px),
+    repeating-linear-gradient(90deg, transparent 0 46px, rgba(201, 132, 38, .022) 47px, transparent 48px 94px);
+  animation: core-grid-breathe 10s ease-in-out infinite;
+}
+
+.core-center-label {
+  z-index: 3;
+  border: 0;
+  border-radius: 0;
+  padding: 0;
+  background: none;
+  box-shadow: none;
+  text-shadow: 0 1px 5px rgba(0, 0, 0, .8);
+  backdrop-filter: none;
+}
+
+#core-canvas {
+  filter: sepia(.16) brightness(1.04) saturate(1.06);
+}
+
+.app-shell.state-standby #core-canvas {
+  filter: sepia(.2) brightness(1.08) saturate(1.06);
+}
+
+.core-center-name {
+  color: #f3ead4;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, .9);
+}
+
+.core-readout,
+.core-tick {
+  z-index: 3;
+}
+
+.core-center-overline,
+.core-center-sub {
+  color: rgba(225, 209, 166, .86);
+}
+
+.core-readout {
+  color: #b0b4b5;
+}
+
+.core-readout strong {
+  color: #dfc477;
+}
+
+.coordinate-readout span:last-child,
+.live-pulse.is-ready,
+.module-orb.configured,
+.diagnostic-led.ok {
+  color: var(--holo-cyan);
+}
+
+.live-pulse.is-ready,
+.module-orb.configured,
+.diagnostic-led.ok {
+  background: var(--holo-cyan);
+  box-shadow: 0 0 9px var(--holo-cyan-glow);
+}
+
+.state-indicator i {
+  animation: holo-indicator-pulse 2.8s ease-in-out infinite;
+}
+
+.app-shell.state-listening .state-indicator,
+.app-shell.state-processing .state-indicator {
+  color: var(--holo-cyan);
+}
+
+.app-shell.state-listening .state-indicator i,
+.app-shell.state-processing .state-indicator i {
+  background: var(--holo-cyan);
+  box-shadow: 0 0 10px var(--holo-cyan-glow);
+}
+
+.app-shell.state-listening .core-center-name {
+  animation-duration: 1.8s;
+}
+
+.app-shell.state-processing .core-center-name {
+  color: #e5b95f;
+}
+
+.app-shell.state-speaking .core-center-name {
+  color: #f4dfaa;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, .9);
+}
+
+.telemetry-strip,
+.conversation-panel {
+  border-color: rgba(201, 163, 74, .22);
+  background:
+    linear-gradient(125deg, rgba(255, 255, 255, .025), transparent 46%, rgba(120, 215, 227, .014)),
+    linear-gradient(140deg, rgba(16, 19, 22, .82), rgba(5, 8, 11, .84));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .035), 0 10px 24px rgba(0, 0, 0, .18);
+  backdrop-filter: blur(12px);
+}
+
+.telemetry-heading,
+.telemetry-bottom,
+.conversation-heading {
+  color: #b9ad8b;
+}
+
+.visual-only-label {
+  color: #9eacac;
+}
+
+.waveform.is-active i {
+  background: linear-gradient(0deg, rgba(201, 163, 74, .14), rgba(120, 215, 227, .82));
+}
+
+#telemetry-level {
+  color: var(--holo-cyan);
+}
+
+.conversation-feed {
+  scrollbar-color: rgba(201, 163, 74, .42) rgba(5, 7, 10, .42);
+}
+
+.chat-entry p {
+  color: #e8e1d1;
+}
+
+.command-dock {
+  border-color: rgba(201, 163, 74, .32);
+  background:
+    linear-gradient(125deg, rgba(255, 255, 255, .035), transparent 42%, rgba(120, 215, 227, .016)),
+    rgba(7, 10, 13, .92);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, .045),
+    inset 0 0 24px rgba(201, 163, 74, .025),
+    0 12px 30px rgba(0, 0, 0, .3);
+  backdrop-filter: blur(16px);
+}
+
+.command-form:focus-within {
+  border-color: rgba(120, 215, 227, .55);
+  box-shadow: 0 0 0 2px rgba(120, 215, 227, .08), inset 0 1px 5px rgba(0, 0, 0, .5);
+}
+
+.icon-button,
+.mic-button,
+.send-button,
+.core-controls button,
+.presentation-speak-button,
+.clear-session,
+.task-create-form button,
+.task-action-button {
+  transition: border-color .2s ease, background-color .2s ease, color .2s ease, box-shadow .2s ease;
+}
+
+.icon-button:hover,
+.mic-button:hover,
+.send-button:hover,
+.core-controls button:hover,
+.presentation-speak-button:hover:not(:disabled) {
+  border-color: rgba(232, 198, 120, .72);
+  box-shadow: 0 0 14px rgba(201, 163, 74, .14), 0 0 18px rgba(120, 215, 227, .045);
+}
+
+.thinking-indicator {
+  color: var(--holo-cyan);
+}
+
+.thinking-indicator i {
+  background: var(--holo-cyan);
+  box-shadow: 0 0 8px var(--holo-cyan-glow);
+}
+
+.thinking-indicator::after {
+  width: 34px;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--holo-cyan), transparent);
+  content: "";
+  animation: hologram-scan 1.8s ease-in-out infinite;
+}
+
+.toast {
+  border-color: rgba(201, 163, 74, .5);
+  background: rgba(7, 10, 13, .96);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, .38), 0 0 18px rgba(201, 163, 74, .06);
+  backdrop-filter: blur(14px);
+}
+
+@keyframes core-grid-breathe {
+  0%, 100% { opacity: .4; }
+  50% { opacity: .56; }
+}
+
+@keyframes holo-indicator-pulse {
+  0%, 100% { opacity: .78; }
+  50% { opacity: 1; }
+}
+
+@keyframes hologram-scan {
+  0%, 100% { opacity: .26; transform: scaleX(.55); }
+  50% { opacity: .8; transform: scaleX(1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hud-panel,
+  .icon-button,
+  .mic-button,
+  .send-button,
+  .core-controls button,
+  .presentation-speak-button,
+  .clear-session,
+  .task-create-form button,
+  .task-action-button {
+    transition: none;
+  }
+
+  .core-grid,
+  .state-indicator i,
+  .thinking-indicator::after {
+    animation: none;
   }
 }

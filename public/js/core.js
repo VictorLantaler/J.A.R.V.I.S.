@@ -1,13 +1,6 @@
 import * as THREE from "/vendor/three/build/three.module.js";
 
-const STATE_COLORS = {
-  standby: 0xd99a36,
-  listening: 0xffc66d,
-  processing: 0xe9a64a,
-  speaking: 0xffd995,
-  error: 0xd57668,
-};
-
+const CORE_STATES = new Set(["standby", "listening", "processing", "speaking", "error"]);
 const CORE_SCENE_RADIUS = 5.5;
 const CORE_FRAME_MARGIN = 0.9;
 const CORE_BASE_SCALE = 1.2;
@@ -42,56 +35,6 @@ function makeOrbitPoints(radius, count, yScale = 1) {
     points.push(new THREE.Vector3(Math.cos(angle) * radius, Math.sin(angle) * radius * yScale, 0));
   }
   return new THREE.BufferGeometry().setFromPoints(points);
-}
-
-function makeSphericalLattice(radius) {
-  const lattice = new THREE.Group();
-  const material = new THREE.LineBasicMaterial({
-    color: 0xffd995,
-    transparent: true,
-    opacity: 0.13,
-  });
-
-  for (let step = -3; step <= 3; step += 1) {
-    const latitude = (step / 4) * Math.PI * 0.48;
-    const latitudeRadius = radius * Math.cos(latitude);
-    const points = [];
-    for (let index = 0; index < 96; index += 1) {
-      const angle = (index / 96) * Math.PI * 2;
-      points.push(
-        new THREE.Vector3(
-          Math.cos(angle) * latitudeRadius,
-          Math.sin(latitude) * radius,
-          Math.sin(angle) * latitudeRadius,
-        ),
-      );
-    }
-    lattice.add(new THREE.LineLoop(
-      new THREE.BufferGeometry().setFromPoints(points),
-      material,
-    ));
-  }
-
-  for (let meridian = 0; meridian < 8; meridian += 1) {
-    const points = [];
-    for (let index = 0; index < 96; index += 1) {
-      const angle = (index / 96) * Math.PI * 2;
-      points.push(
-        new THREE.Vector3(
-          Math.cos(angle) * radius,
-          Math.sin(angle) * radius,
-          0,
-        ),
-      );
-    }
-    const line = new THREE.LineLoop(
-      new THREE.BufferGeometry().setFromPoints(points),
-      material,
-    );
-    line.rotation.y = (meridian / 8) * Math.PI;
-    lattice.add(line);
-  }
-  return lattice;
 }
 
 function makeOrbitalParticles(count = 56) {
@@ -157,62 +100,15 @@ export function createHolographicCore(canvas) {
   scene.add(core);
 
   const coreSphere = new THREE.Mesh(
-    new THREE.IcosahedronGeometry(0.77, 3),
+    new THREE.IcosahedronGeometry(0.5, 1),
     new THREE.MeshBasicMaterial({
-      color: STATE_COLORS.standby,
+      color: 0xd99a36,
       wireframe: true,
       transparent: true,
-      opacity: 0.52,
+      opacity: 0.32,
     }),
   );
   core.add(coreSphere);
-
-  const innerSphere = new THREE.Mesh(
-    new THREE.IcosahedronGeometry(0.48, 2),
-    new THREE.MeshBasicMaterial({
-      color: 0xffd995,
-      wireframe: true,
-      transparent: true,
-      opacity: 0.22,
-    }),
-  );
-  core.add(innerSphere);
-  const sphericalLattice = makeSphericalLattice(0.69);
-  sphericalLattice.rotation.set(0.18, 0.27, -0.11);
-  core.add(sphericalLattice);
-
-  const glow = new THREE.Mesh(
-    new THREE.SphereGeometry(0.29, 32, 24),
-    new THREE.MeshBasicMaterial({
-      color: 0xd99a36,
-      transparent: true,
-      opacity: 0.1,
-      blending: THREE.AdditiveBlending,
-    }),
-  );
-  core.add(glow);
-
-  const plasma = new THREE.Mesh(
-    new THREE.SphereGeometry(0.2, 32, 24),
-    new THREE.MeshBasicMaterial({
-      color: 0xffe8b8,
-      transparent: true,
-      opacity: 0.72,
-      blending: THREE.AdditiveBlending,
-    }),
-  );
-  core.add(plasma);
-  const plasmaShell = new THREE.Mesh(
-    new THREE.SphereGeometry(0.34, 24, 18),
-    new THREE.MeshBasicMaterial({
-      color: 0xffc66d,
-      transparent: true,
-      opacity: 0.13,
-      wireframe: true,
-      blending: THREE.AdditiveBlending,
-    }),
-  );
-  core.add(plasmaShell);
 
   const rings = [];
   [
@@ -242,34 +138,6 @@ export function createHolographicCore(canvas) {
       orbitSpeed: 0.11 + index * 0.017,
       orbitX: 0.035 + index * 0.009,
       orbitY: 0.018 + index * 0.006,
-    });
-  });
-
-  [
-    { radius: 3.05, yScale: 0.83, x: 0.55, y: 0.1, speed: 0.026, opacity: 0.2 },
-    { radius: 3.3, yScale: 0.76, x: 0.32, y: 0.2, speed: -0.018, opacity: 0.13 },
-  ].forEach((config) => {
-    const ring = new THREE.Group();
-    ring.add(new THREE.LineLoop(
-      makeOrbitPoints(config.radius, 256, config.yScale),
-      new THREE.LineBasicMaterial({
-        color: 0xffd995,
-        transparent: true,
-        opacity: config.opacity,
-      }),
-    ));
-    ring.rotation.set(config.x, config.y, 0);
-    core.add(ring);
-    rings.push({
-      group: ring,
-      speed: config.speed,
-      responsive: true,
-      baseX: config.x,
-      baseY: config.y,
-      phase: rings.length * 1.37,
-      orbitSpeed: 0.11 + rings.length * 0.017,
-      orbitX: 0.035 + rings.length * 0.009,
-      orbitY: 0.018 + rings.length * 0.006,
     });
   });
 
@@ -540,17 +408,11 @@ export function createHolographicCore(canvas) {
   resizeRenderer();
 
   const clock = new THREE.Clock();
-  const targetColor = new THREE.Color();
   const renderReducedMotionFrame = () => {
     if (!needsRender) return;
     camera.position.set(panX, 1.8 + panY, baseCameraDistance / zoomScale);
     camera.lookAt(panX, panY, 0);
     core.scale.setScalar(CORE_BASE_SCALE);
-    targetColor.setHex(STATE_COLORS[state] ?? STATE_COLORS.standby);
-    coreSphere.material.color.copy(targetColor);
-    innerSphere.material.color.copy(targetColor);
-    glow.material.color.copy(targetColor);
-    glow.material.opacity = state === "error" ? 0.18 : state === "standby" ? 0.085 : 0.16;
     energyRings.forEach((ring) => {
       ring.scale.setScalar(0.85);
       ring.material.opacity = state === "speaking" ? 0.22 : state === "listening" ? 0.12 : 0;
@@ -582,10 +444,6 @@ export function createHolographicCore(canvas) {
     camera.position.y = 1.8 + panY + pointerY * 0.045 + Math.sin(elapsed * 0.17) * 0.035;
     camera.position.z = (baseCameraDistance / zoomScale) * (1 + Math.sin(elapsed * 0.31) * 0.012);
     camera.lookAt(panX, panY, 0);
-    targetColor.setHex(STATE_COLORS[state] ?? STATE_COLORS.standby);
-    coreSphere.material.color.lerp(targetColor, Math.min(1, delta * 3.2));
-    innerSphere.material.color.lerp(targetColor, Math.min(1, delta * 2));
-    glow.material.color.lerp(targetColor, Math.min(1, delta * 2.5));
     rings.forEach(({ group, speed, baseX, baseY, phase, orbitSpeed, orbitX, orbitY }, index) => {
       const speedVariation = 1 + Math.sin(elapsed * (0.31 + index * 0.025) + phase) * 0.08;
       const ringMultiplier = multiplier * speedVariation;
@@ -600,11 +458,6 @@ export function createHolographicCore(canvas) {
     core.rotation.x = Math.sin(elapsed * 0.27) * 0.075 + pointerY * 0.09;
     const pulse = 1 + Math.sin(elapsed * (active ? 3.4 : 1.15)) * (active ? 0.035 : 0.012);
     core.scale.setScalar(CORE_BASE_SCALE * pulse);
-    plasma.scale.setScalar(0.92 + Math.sin(elapsed * (active ? 2.8 : 1.2)) * (active ? 0.1 : 0.035));
-    plasma.material.opacity = active ? 0.8 : 0.64;
-    plasmaShell.rotation.y = elapsed * 0.12;
-    plasmaShell.rotation.x = Math.sin(elapsed * 0.16) * 0.12;
-    glow.material.opacity = state === "error" ? 0.18 : active ? 0.16 : 0.085;
     particles.rotation.y += delta * (state === "processing" ? 0.12 : 0.027);
     particles.rotation.x = Math.sin(elapsed * 0.11) * 0.08;
     particles.position.x = pointerX * 0.11;
@@ -641,7 +494,7 @@ export function createHolographicCore(canvas) {
 
   return {
     setState(nextState) {
-      const next = Object.hasOwn(STATE_COLORS, nextState) ? nextState : "standby";
+      const next = CORE_STATES.has(nextState) ? nextState : "standby";
       if (state === next) return;
       state = next;
       needsRender = true;
