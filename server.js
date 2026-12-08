@@ -388,6 +388,11 @@ export function createApp({
                 }
               : {}),
           },
+          voice: {
+            provider: "Fish Audio",
+            model: settings.fishModel,
+            configured: Boolean(settings.fishKey && settings.voiceId),
+          },
         });
         return;
       } catch (error) {
@@ -432,7 +437,7 @@ export function createApp({
         response.type(upstream.headers.get("content-type") || "audio/mpeg");
         response.send(Buffer.from(await upstream.arrayBuffer()));
         return;
-      } catch (error) {
+      } catch {
         // Continue with the existing Node.js audio cache.
       }
     }

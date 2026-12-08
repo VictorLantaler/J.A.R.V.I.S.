@@ -164,7 +164,7 @@ button:focus-visible, input:focus-visible { outline: 1px solid var(--amber); out
 .core-grid { position: absolute; inset: 3% 4%; opacity: .43; background: repeating-radial-gradient(ellipse at center, transparent 0 24px, rgba(255, 138, 0, .08) 25px 26px, transparent 27px 48px); mask-image: radial-gradient(ellipse, black 8%, transparent 72%); }
 .core-vignette { position: absolute; z-index: 1; inset: 0; background: radial-gradient(ellipse at center, transparent 22%, rgba(5, 7, 10, .13) 51%, #05070a 80%); pointer-events: none; }
 #core-canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
-.core-center-label { position: absolute; z-index: 2; display: flex; align-items: center; flex-direction: column; pointer-events: none; text-shadow: 0 0 16px rgba(255, 138, 0, .48); }
+.core-center-label { position: absolute; top: 50%; left: 50%; z-index: 2; display: flex; align-items: center; flex-direction: column; transform: translate3d(calc(-50% + var(--core-label-offset-x, 0px)), calc(-50% + var(--core-label-offset-y, 0px)), 0); pointer-events: none; text-shadow: 0 0 16px rgba(255, 138, 0, .48); }
 .core-center-overline, .core-center-sub { color: rgba(255, 199, 87, .8); font-size: 7px; letter-spacing: .23em; }
 .core-center-name { margin: 4px 0 3px; color: #fff1d7; font-family: var(--display); font-size: clamp(20px, 2.4vw, 31px); font-weight: 400; letter-spacing: .17em; }
 .core-center-sub { color: rgba(234, 240, 246, .49); font-size: 6px; letter-spacing: .24em; }
@@ -3531,12 +3531,13 @@ body {
 
 .task-manager-panel {
   display: flex;
-  min-height: 240px;
-  max-height: 58vh;
-  flex: 1 0 280px;
+  min-height: 190px;
+  max-height: 44vh;
+  flex: 1 0 220px;
   flex-direction: column;
   gap: 8px;
-  overflow: hidden;
+  overflow-x: hidden;
+  overflow-y: auto;
   border-color: rgba(201, 163, 74, .26);
   background:
     linear-gradient(rgba(201, 163, 74, .018) 1px, transparent 1px),
@@ -3553,6 +3554,86 @@ body {
 
 .task-manager-panel .panel-live {
   color: #c9a34a;
+}
+
+.task-manager-panel,
+.task-manager-panel * {
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.task-manager-panel {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: hidden;
+  scrollbar-width: thin;
+}
+
+.task-manager-panel .task-stat-grid {
+  width: 100%;
+  max-width: 100%;
+}
+
+.task-manager-panel .task-create-form,
+.task-manager-panel .task-lower-content,
+.task-manager-panel .task-list,
+.task-manager-panel .task-history,
+.task-manager-panel .task-section-heading {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: hidden;
+}
+
+.task-manager-panel .task-lower-content {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  overflow-x: clip;
+}
+
+.task-manager-panel .task-create-form input {
+  height: 22px;
+}
+
+.task-manager-panel .task-list,
+.task-manager-panel .task-history {
+  max-height: none;
+  gap: 3px;
+  overflow: visible;
+}
+
+.task-manager-panel .task-empty {
+  margin: 0;
+  line-height: 1.2;
+}
+
+.task-manager-panel .task-item,
+.task-manager-panel .task-history-item {
+  padding-block: 3px;
+}
+
+.task-manager-panel .task-item-meta,
+.task-manager-panel .task-history-meta {
+  margin-top: 2px;
+}
+
+.task-manager-panel .task-history-result {
+  max-height: none;
+  overflow: visible;
+  margin-top: 2px;
+}
+
+.task-manager-panel .task-item-heading,
+.task-manager-panel .task-history-heading {
+  flex-wrap: wrap;
+  gap: 3px 6px;
+}
+
+.task-manager-panel .task-item-heading strong,
+.task-manager-panel .task-history-heading strong {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .task-stat-grid {
@@ -4310,6 +4391,57 @@ body {
   color: #b19d62;
 }
 
+/* The session log uses a single amber terminal-card theme for both turns. */
+.conversation-feed .chat-entry,
+.conversation-feed .chat-entry.user,
+.conversation-feed .chat-entry.assistant,
+.conversation-feed .chat-entry.error-entry {
+  border-color: rgba(201, 163, 74, .38);
+  border-radius: 2px;
+  background:
+    linear-gradient(145deg, rgba(201, 163, 74, .065), transparent 74%),
+    rgba(4, 4, 3, .96);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 238, 190, .045),
+    inset 0 0 18px rgba(201, 163, 74, .018);
+}
+
+.conversation-feed .chat-entry.user {
+  border-left: 2px solid rgba(201, 163, 74, .64);
+  border-right: 1px solid rgba(201, 163, 74, .38);
+  text-align: left;
+}
+
+.conversation-feed .chat-entry.assistant {
+  border-right: 2px solid rgba(201, 163, 74, .64);
+  border-left: 1px solid rgba(201, 163, 74, .38);
+  text-align: right;
+}
+
+.conversation-feed .chat-entry .chat-speaker,
+.conversation-feed .chat-entry.user .chat-speaker,
+.conversation-feed .chat-entry.assistant .chat-speaker {
+  color: #c9a34a;
+  font-family: var(--mono);
+  font-size: 7px;
+  letter-spacing: .12em;
+}
+
+.conversation-feed .chat-entry p {
+  color: #e0d2a2;
+  font-family: var(--mono);
+  font-size: 10px;
+  line-height: 1.45;
+  text-shadow: 0 0 12px rgba(201, 163, 74, .08);
+}
+
+.conversation-feed .chat-entry time {
+  color: #9d8c5b;
+  font-family: var(--mono);
+  font-size: 6px;
+  letter-spacing: .08em;
+}
+
 @media (max-width: 1200px) {
   .center-stage .command-dock {
     grid-template-columns: 8px 32px 66px minmax(0, 1fr) max-content;
@@ -4349,5 +4481,132 @@ body {
   .command-dock .voice-stop-button {
     padding-left: 4px;
     font-size: 5px;
+  }
+}
+
+.core-wrap {
+  cursor: grab;
+}
+
+.core-wrap.is-panning {
+  cursor: grabbing;
+}
+
+.core-controls {
+  position: absolute;
+  z-index: 4;
+  top: 12px;
+  left: 12px;
+  display: flex;
+  gap: 4px;
+  opacity: .58;
+  transition: opacity .2s ease;
+}
+
+.core-wrap:hover .core-controls,
+.core-wrap:focus-within .core-controls,
+.core-wrap:fullscreen .core-controls {
+  opacity: 1;
+}
+
+.core-controls button {
+  display: grid;
+  width: 25px;
+  height: 25px;
+  place-items: center;
+  border: 1px solid rgba(201, 163, 74, .3);
+  border-radius: 2px;
+  background: rgba(5, 6, 8, .72);
+  color: #c9a34a;
+  font: inherit;
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+  backdrop-filter: blur(8px);
+}
+
+.core-controls button:hover {
+  border-color: rgba(201, 163, 74, .7);
+  background: rgba(201, 163, 74, .1);
+  color: #e2c77f;
+}
+
+.core-controls button:focus-visible {
+  outline: 1px solid #c9a34a;
+  outline-offset: 2px;
+}
+
+.presentation-speak-button {
+  position: absolute;
+  z-index: 4;
+  top: 44px;
+  left: 12px;
+  min-height: 22px;
+  padding: 0 7px;
+  border: 1px solid rgba(201, 163, 74, .3);
+  border-radius: 2px;
+  background: rgba(5, 6, 8, .72);
+  color: #c9a34a;
+  font: inherit;
+  font-size: 6px;
+  letter-spacing: .08em;
+  cursor: pointer;
+  backdrop-filter: blur(8px);
+}
+
+.presentation-speak-button:hover:not(:disabled) {
+  border-color: rgba(201, 163, 74, .7);
+  background: rgba(201, 163, 74, .1);
+  color: #e2c77f;
+}
+
+.presentation-speak-button:focus-visible {
+  outline: 1px solid #c9a34a;
+  outline-offset: 2px;
+}
+
+.presentation-speak-button:disabled {
+  opacity: .48;
+  cursor: wait;
+}
+
+.core-gesture-hint {
+  position: absolute;
+  z-index: 3;
+  bottom: 12px;
+  left: 12px;
+  color: rgba(177, 157, 98, .68);
+  font-size: 6px;
+  letter-spacing: .08em;
+  pointer-events: none;
+}
+
+@media (max-width: 600px) {
+  .core-controls {
+    top: 8px;
+    left: 8px;
+  }
+
+  .core-controls button {
+    width: 22px;
+    height: 22px;
+    font-size: 11px;
+  }
+
+  .presentation-speak-button {
+    top: 36px;
+    left: 8px;
+  }
+
+  .core-gesture-hint {
+    bottom: 8px;
+    left: 8px;
+    font-size: 5px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .core-controls {
+    transition: none;
   }
 }

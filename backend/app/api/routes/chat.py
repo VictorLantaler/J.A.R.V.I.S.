@@ -94,7 +94,5 @@ def chat(request: ChatRequest) -> ChatResponse:
         result.audio_url = f"/api/audio/{audio_id}"
         result.state = "speaking"
     except ServiceError as error:
-        result.voice_error = (
-            f"Resposta recebida; não foi possível gerar voz: {error}"
-        )
+        result.voice_error = f"Resposta recebida; não foi possível gerar voz: {error}"
     return result

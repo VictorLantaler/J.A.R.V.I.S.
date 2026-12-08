@@ -11,7 +11,7 @@ const STATE_COLORS = {
 const CORE_SCENE_RADIUS = 5.5;
 const CORE_FRAME_MARGIN = 0.9;
 const CORE_BASE_SCALE = 1.2;
-const CORE_ZOOM_LIMITS = { min: 0.72, max: 1.4 };
+const CORE_ZOOM_LIMITS = { min: 0.62, max: 1.65 };
 
 function makeParticleField(count = 1250) {
   const positions = new Float32Array(count * 3);
@@ -368,24 +368,127 @@ export function createHolographicCore(canvas) {
   let pointerY = 0;
   let pointerTargetX = 0;
   let pointerTargetY = 0;
+  let panX = 0;
+  let panY = 0;
+  let panTargetX = 0;
+  let panTargetY = 0;
+  let draggingPointerId = null;
+  let lastPointerX = 0;
+  let lastPointerY = 0;
   let coreRotationY = 0;
   let baseCameraDistance = 14;
   const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const pointerArea = canvas.parentElement;
+  const centerLabel = pointerArea.querySelector(".core-center-label");
+  const centerLabelPosition = new THREE.Vector3();
   const handlePointerMove = (event) => {
+    if (event.pointerId === draggingPointerId) {
+      const bounds = pointerArea.getBoundingClientRect();
+      const worldPerPixel =
+        (2 * baseCameraDistance * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)))
+        / Math.max(bounds.height, 1)
+        / zoomScale;
+      panTargetX = THREE.MathUtils.clamp(
+        panTargetX - (event.clientX - lastPointerX) * worldPerPixel,
+        -CORE_SCENE_RADIUS * 0.55,
+        CORE_SCENE_RADIUS * 0.55,
+      );
+      panTargetY = THREE.MathUtils.clamp(
+        panTargetY - (event.clientY - lastPointerY) * worldPerPixel,
+        -CORE_SCENE_RADIUS * 0.55,
+        CORE_SCENE_RADIUS * 0.55,
+      );
+      lastPointerX = event.clientX;
+      lastPointerY = event.clientY;
+      needsRender = true;
+      return;
+    }
     if (event.pointerType !== "mouse" || reducedMotion) return;
     const bounds = pointerArea.getBoundingClientRect();
     pointerTargetX = THREE.MathUtils.clamp(((event.clientX - bounds.left) / bounds.width) * 2 - 1, -1, 1);
     pointerTargetY = THREE.MathUtils.clamp(((event.clientY - bounds.top) / bounds.height) * 2 - 1, -1, 1);
   };
   const resetPointer = (event) => {
+    if (draggingPointerId === event.pointerId) {
+      draggingPointerId = null;
+      pointerArea.classList.remove("is-panning");
+    }
     if (event.pointerType === "mouse") {
       pointerTargetX = 0;
       pointerTargetY = 0;
     }
   };
+  const handlePointerLeave = (event) => {
+    if (event.pointerType === "mouse" && draggingPointerId === null) {
+      pointerTargetX = 0;
+      pointerTargetY = 0;
+    }
+  };
+  const handlePointerDown = (event) => {
+    if (!event.isPrimary || (event.pointerType === "mouse" && event.button !== 0)) return;
+    if (event.target.closest(".core-controls")) return;
+    draggingPointerId = event.pointerId;
+    lastPointerX = event.clientX;
+    lastPointerY = event.clientY;
+    pointerTargetX = 0;
+    pointerTargetY = 0;
+    pointerArea.classList.add("is-panning");
+    pointerArea.setPointerCapture(event.pointerId);
+  };
+  const handleWheel = (event) => {
+    event.preventDefault();
+    zoomBy(Math.exp(-event.deltaY * 0.0012));
+  };
+  const setZoom = (nextScale) => {
+    zoomScale = THREE.MathUtils.clamp(nextScale, CORE_ZOOM_LIMITS.min, CORE_ZOOM_LIMITS.max);
+    needsRender = true;
+    if (reducedMotion && !document.hidden) renderReducedMotionFrame();
+  };
+  const zoomBy = (factor) => setZoom(zoomScale * factor);
+  const panBy = (horizontal, vertical) => {
+    const step = CORE_SCENE_RADIUS * 0.12;
+    panTargetX = THREE.MathUtils.clamp(
+      panTargetX - horizontal * step,
+      -CORE_SCENE_RADIUS * 0.55,
+      CORE_SCENE_RADIUS * 0.55,
+    );
+    panTargetY = THREE.MathUtils.clamp(
+      panTargetY - vertical * step,
+      -CORE_SCENE_RADIUS * 0.55,
+      CORE_SCENE_RADIUS * 0.55,
+    );
+    needsRender = true;
+    if (reducedMotion && !document.hidden) renderReducedMotionFrame();
+  };
+  const resetView = () => {
+    zoomScale = 1;
+    panTargetX = 0;
+    panTargetY = 0;
+    if (reducedMotion) {
+      panX = 0;
+      panY = 0;
+    }
+    needsRender = true;
+    if (reducedMotion && !document.hidden) renderReducedMotionFrame();
+  };
+  const handleCoreControl = (event) => {
+    const button = event.target.closest("[data-core-action]");
+    if (!button) return;
+    const action = button.dataset.coreAction;
+    if (action === "zoom-in") zoomBy(1.15);
+    else if (action === "zoom-out") zoomBy(1 / 1.15);
+    else if (action === "pan-left") panBy(-1, 0);
+    else if (action === "pan-right") panBy(1, 0);
+    else if (action === "reset") resetView();
+    if (reducedMotion && !document.hidden) renderReducedMotionFrame();
+  };
   pointerArea.addEventListener("pointermove", handlePointerMove);
-  pointerArea.addEventListener("pointerleave", resetPointer);
+  pointerArea.addEventListener("pointerleave", handlePointerLeave);
+  pointerArea.addEventListener("pointerdown", handlePointerDown);
+  pointerArea.addEventListener("pointerup", resetPointer);
+  pointerArea.addEventListener("pointercancel", resetPointer);
+  pointerArea.addEventListener("wheel", handleWheel, { passive: false });
+  pointerArea.addEventListener("click", handleCoreControl);
   const updateCamera = (width, height) => {
     const aspect = width / height;
     camera.aspect = aspect;
@@ -393,12 +496,19 @@ export function createHolographicCore(canvas) {
       CORE_SCENE_RADIUS /
       (CORE_FRAME_MARGIN * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * Math.min(aspect, 1));
     baseCameraDistance = distance;
-    camera.position.set(0, 1.8, distance);
-    camera.lookAt(0, 0, 0);
+    camera.position.set(panX, 1.8 + panY, distance / zoomScale);
+    camera.lookAt(panX, panY, 0);
     rings.forEach((ring) => {
       if (ring.responsive) ring.group.scale.x = Math.max(1, Math.min(aspect, 2.8));
     });
     camera.updateProjectionMatrix();
+  };
+  const updateCenterLabelPosition = () => {
+    camera.updateMatrixWorld();
+    core.getWorldPosition(centerLabelPosition).project(camera);
+    const bounds = pointerArea.getBoundingClientRect();
+    centerLabel.style.setProperty("--core-label-offset-x", `${centerLabelPosition.x * bounds.width / 2}px`);
+    centerLabel.style.setProperty("--core-label-offset-y", `${-centerLabelPosition.y * bounds.height / 2}px`);
   };
   const resizeRenderer = () => {
     const bounds = pointerArea.getBoundingClientRect();
@@ -408,6 +518,7 @@ export function createHolographicCore(canvas) {
     if (renderer.getPixelRatio() !== pixelRatio) renderer.setPixelRatio(pixelRatio);
     renderer.setSize(width, height, false);
     updateCamera(width, height);
+    updateCenterLabelPosition();
     needsRender = true;
   };
   const resizeObserver = new ResizeObserver(resizeRenderer);
@@ -432,9 +543,9 @@ export function createHolographicCore(canvas) {
   const targetColor = new THREE.Color();
   const renderReducedMotionFrame = () => {
     if (!needsRender) return;
-    camera.position.set(0, 1.8, baseCameraDistance);
-    camera.lookAt(0, 0, 0);
-    core.scale.setScalar(CORE_BASE_SCALE * zoomScale);
+    camera.position.set(panX, 1.8 + panY, baseCameraDistance / zoomScale);
+    camera.lookAt(panX, panY, 0);
+    core.scale.setScalar(CORE_BASE_SCALE);
     targetColor.setHex(STATE_COLORS[state] ?? STATE_COLORS.standby);
     coreSphere.material.color.copy(targetColor);
     innerSphere.material.color.copy(targetColor);
@@ -444,6 +555,7 @@ export function createHolographicCore(canvas) {
       ring.scale.setScalar(0.85);
       ring.material.opacity = state === "speaking" ? 0.22 : state === "listening" ? 0.12 : 0;
     });
+    updateCenterLabelPosition();
     renderer.render(scene, camera);
     needsRender = false;
   };
@@ -454,16 +566,22 @@ export function createHolographicCore(canvas) {
     const pointerEase = 1 - Math.exp(-delta * 4.5);
     pointerX += (pointerTargetX - pointerX) * pointerEase;
     pointerY += (pointerTargetY - pointerY) * pointerEase;
+    const panEase = 1 - Math.exp(-delta * 7);
+    panX += (panTargetX - panX) * panEase;
+    panY += (panTargetY - panY) * panEase;
     if (reducedMotion) {
+      if (Math.abs(panTargetX - panX) > 0.001 || Math.abs(panTargetY - panY) > 0.001) {
+        needsRender = true;
+      }
       renderReducedMotionFrame();
       return;
     }
     const active = state !== "standby" && state !== "error";
     const multiplier = state === "processing" ? 2.6 : state === "listening" ? 1.7 : state === "speaking" ? 1.35 : 1;
-    camera.position.x = pointerX * 0.11 + Math.sin(elapsed * 0.2) * 0.065;
-    camera.position.y = 1.8 + pointerY * 0.045 + Math.sin(elapsed * 0.17) * 0.035;
-    camera.position.z = baseCameraDistance * (1 + Math.sin(elapsed * 0.31) * 0.012);
-    camera.lookAt(0, 0, 0);
+    camera.position.x = panX + pointerX * 0.11 + Math.sin(elapsed * 0.2) * 0.065;
+    camera.position.y = 1.8 + panY + pointerY * 0.045 + Math.sin(elapsed * 0.17) * 0.035;
+    camera.position.z = (baseCameraDistance / zoomScale) * (1 + Math.sin(elapsed * 0.31) * 0.012);
+    camera.lookAt(panX, panY, 0);
     targetColor.setHex(STATE_COLORS[state] ?? STATE_COLORS.standby);
     coreSphere.material.color.lerp(targetColor, Math.min(1, delta * 3.2));
     innerSphere.material.color.lerp(targetColor, Math.min(1, delta * 2));
@@ -481,7 +599,7 @@ export function createHolographicCore(canvas) {
     core.rotation.y = coreRotationY + pointerX * 0.12;
     core.rotation.x = Math.sin(elapsed * 0.27) * 0.075 + pointerY * 0.09;
     const pulse = 1 + Math.sin(elapsed * (active ? 3.4 : 1.15)) * (active ? 0.035 : 0.012);
-    core.scale.setScalar(CORE_BASE_SCALE * zoomScale * pulse);
+    core.scale.setScalar(CORE_BASE_SCALE * pulse);
     plasma.scale.setScalar(0.92 + Math.sin(elapsed * (active ? 2.8 : 1.2)) * (active ? 0.1 : 0.035));
     plasma.material.opacity = active ? 0.8 : 0.64;
     plasmaShell.rotation.y = elapsed * 0.12;
@@ -509,6 +627,7 @@ export function createHolographicCore(canvas) {
       orbitMarkers.rotation.y += delta * 0.12 * multiplier;
       orbitMarkers.rotation.z -= delta * 0.05;
     }
+    updateCenterLabelPosition();
     renderer.render(scene, camera);
   });
 
@@ -534,7 +653,13 @@ export function createHolographicCore(canvas) {
       window.removeEventListener("resize", handleWindowResize);
       resolutionQuery?.removeEventListener("change", handleResolutionChange);
       pointerArea.removeEventListener("pointermove", handlePointerMove);
-      pointerArea.removeEventListener("pointerleave", resetPointer);
+      pointerArea.removeEventListener("pointerleave", handlePointerLeave);
+      pointerArea.removeEventListener("pointerdown", handlePointerDown);
+      pointerArea.removeEventListener("pointerup", resetPointer);
+      pointerArea.removeEventListener("pointercancel", resetPointer);
+      pointerArea.removeEventListener("wheel", handleWheel);
+      pointerArea.removeEventListener("click", handleCoreControl);
+      pointerArea.classList.remove("is-panning");
       document.removeEventListener("visibilitychange", handleVisibilityChange);
       scene.traverse((object) => {
         object.geometry?.dispose();
@@ -543,10 +668,9 @@ export function createHolographicCore(canvas) {
       });
       renderer.dispose();
     },
-    setZoom(nextScale) {
-      zoomScale = THREE.MathUtils.clamp(nextScale, CORE_ZOOM_LIMITS.min, CORE_ZOOM_LIMITS.max);
-      needsRender = true;
-      if (reducedMotion && !document.hidden) renderReducedMotionFrame();
-    },
+    setZoom,
+    zoomBy,
+    panBy,
+    resetView,
   };
 }

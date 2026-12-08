@@ -67,6 +67,10 @@ test("serves the HUD assets and truthful status without secrets", async () => {
     assert.match(page, /NÚCLEO DE INTELIGÊNCIA/);
     assert.match(page, /VISUALIZAÇÃO SIMULADA/);
     assert.match(page, /class="weather-globe"/);
+    assert.match(page, /data-core-action="zoom-in"/);
+    assert.match(page, /data-core-action="pan-left"/);
+    assert.match(page, /data-core-action="reset"/);
+    assert.match(page, /id="presentation-speak"/);
     assert.match(page, /id="ai-mode"/);
     assert.match(page, /08/);
     assert.match(page, /MONITORIZAÇÃO DO SISTEMA/);
@@ -119,13 +123,24 @@ test("serves the HUD assets and truthful status without secrets", async () => {
     assert.match(styles, /\.conversation-panel\s*\{[^}]*width: 84%;[^}]*max-width: 920px;[^}]*align-self: center;/s);
     assert.match(styles, /\.conversation-panel\s*\{[^}]*border-color: rgba\(217, 154, 54, \.19\);[^}]*background: linear-gradient\(90deg, rgba\(217, 154, 54, \.055\), rgba\(217, 154, 54, \.012\)\);/s);
     assert.match(styles, /@keyframes conversation-entry-in/);
+    assert.match(styles, /\.conversation-feed \.chat-entry,\s*\.conversation-feed \.chat-entry\.user,\s*\.conversation-feed \.chat-entry\.assistant,[\s\S]*border-color:\s*rgba\(201, 163, 74, \.38\)/);
+    assert.match(styles, /\.conversation-feed \.chat-entry p\s*\{[^}]*color:\s*#e0d2a2;/s);
+    assert.match(styles, /\.conversation-feed \.chat-entry time\s*\{[^}]*color:\s*#9d8c5b;/s);
     assert.equal(coreResponse.status, 200);
     const coreScript = await coreResponse.text();
-    assert.match(coreScript, /baseCameraDistance \* \(1 \+ Math\.sin\(elapsed \* 0\.31\) \* 0\.012\)/);
+    assert.match(coreScript, /\(baseCameraDistance \/ zoomScale\) \* \(1 \+ Math\.sin\(elapsed \* 0\.31\) \* 0\.012\)/);
     assert.match(coreScript, /const CORE_SCENE_RADIUS = 5\.5;/);
     assert.match(coreScript, /renderer\.setPixelRatio\(pixelRatio\)/);
     assert.match(coreScript, /matchMedia\(`\(resolution: \$\{window\.devicePixelRatio \|\| 1\}dppx\)`\)/);
-    assert.match(coreScript, /CORE_BASE_SCALE \* zoomScale \* pulse/);
+    assert.match(coreScript, /core\.scale\.setScalar\(CORE_BASE_SCALE \* pulse\)/);
+    assert.match(coreScript, /addEventListener\("wheel", handleWheel, \{ passive: false \}\)/);
+    assert.match(coreScript, /setPointerCapture\(event\.pointerId\)/);
+    assert.match(coreScript, /camera\.position\.z = \(baseCameraDistance \/ zoomScale\)/);
+    assert.match(coreScript, /const panBy = \(horizontal, vertical\) =>/);
+    assert.match(coreScript, /core\.getWorldPosition\(centerLabelPosition\)\.project\(camera\)/);
+    assert.match(coreScript, /--core-label-offset-x/);
+    assert.match(coreScript, /--core-label-offset-y/);
+    assert.match(styles, /\.core-center-label\s*\{[^}]*top:\s*50%;[^}]*left:\s*50%;[^}]*translate3d\(calc\(-50% \+ var\(--core-label-offset-x/);
     assert.match(coreScript, /speedVariation = 1 \+ Math\.sin/);
     assert.match(coreScript, /group\.position\.x = Math\.cos\(elapsed \* orbitSpeed \+ phase\) \* orbitX/);
     assert.match(styles, /\.right-column \.hud-panel\s*\{[^}]*flex:\s*0 0 auto;/s);
@@ -142,9 +157,11 @@ test("serves the HUD assets and truthful status without secrets", async () => {
     assert.match(appScript, /void requestWeather\(\)/);
     assert.match(appScript, /navigator\.geolocation\.getCurrentPosition/);
     assert.match(appScript, /if \(wasAtBottom\) feed\.scrollTop = feed\.scrollHeight/);
-    assert.match(appScript, /player\.controls = false/);
-    assert.doesNotMatch(appScript, /entry\.append\(player\)/);
-    assert.doesNotMatch(appScript, /USE O PLAYER/);
+    assert.match(appScript, /window\.speechSynthesis\.speak\(utterance\)/);
+    assert.match(appScript, /enqueueLocalSpeech\(result\.answer\)/);
+    assert.match(appScript, /createPresentationBriefing/);
+    assert.match(appScript, /enqueueSpeech\(result\.audioUrl\)/);
+    assert.match(appScript, /CARREGANDO ÁUDIO FISH AUDIO/);
     assert.match(styles, /\.conversation-panel\s*\{[^}]*min-height:\s*140px;[^}]*max-height:\s*clamp\(140px, 22vh, 230px\);/s);
     assert.match(coreResponse.headers.get("content-type"), /javascript/);
     assert.equal(threeResponse.status, 200);
@@ -160,6 +177,8 @@ test("serves the HUD assets and truthful status without secrets", async () => {
     const status = await statusResponse.json();
     assert.equal(status.ai.configured, true);
     assert.equal(status.ai.model, "test-model");
+    assert.equal(status.voice.configured, true);
+    assert.equal(status.voice.provider, "Fish Audio");
     assert.equal(status.voice.configured, true);
     assert.equal(JSON.stringify(status).includes("test-private"), false);
     assert.equal(metricsResponse.status, 200);
@@ -258,7 +277,8 @@ test("chat sends context only in memory and reset clears it", async () => {
       }, async (baseUrl) => {
         const status = await fetch(`${baseUrl}/api/status`);
         assert.equal(status.status, 200);
-        assert.equal((await status.json()).connection, "fastapi");
+        const statusBody = await status.json();
+        assert.equal(statusBody.connection, "fastapi");
 
         const chat = await fetch(`${baseUrl}/api/chat`, {
           method: "POST",
@@ -295,6 +315,11 @@ test("chat sends context only in memory and reset clears it", async () => {
           audioUrl: "/api/audio/test-audio",
           conversationId: "test-conversation",
         });
+        assert.deepEqual(statusBody.voice, {
+          provider: "Fish Audio",
+          model: "s3-pro-free",
+          configured: true,
+        });
       });
     });
     assert.deepEqual(await first.json(), {
@@ -327,7 +352,6 @@ test("local time and reminders work without calling AI or external services", as
   await withReminderFile(async (reminderStorePath) => {
     let currentTime = new Date("2026-12-06T10:00:00.000Z");
     let aiCalls = 0;
-    let speechCalls = 0;
     let upstreamCalls = 0;
     const options = {
       env: { ...TEST_ENV, JARVIS_FASTAPI_URL: "http://fastapi.invalid" },
@@ -336,10 +360,6 @@ test("local time and reminders work without calling AI or external services", as
       gemini: async () => {
         aiCalls += 1;
         return "Resposta de IA inesperada.";
-      },
-      speech: async () => {
-        speechCalls += 1;
-        return "/api/audio/unexpected";
       },
       fetcher: async () => {
         upstreamCalls += 1;
@@ -468,20 +488,24 @@ test("local time and reminders work without calling AI or external services", as
     });
 
     assert.equal(aiCalls, 0);
-    assert.equal(speechCalls, 0);
     assert.equal(upstreamCalls, 0);
   });
 });
 
-test("Fish Audio synthesis runs automatically while its API key stays server-side", async () => {
-  const speechCalls = [];
+test("AI answers can use Fish Audio and keep text response", async () => {
+  const outboundRequests = [];
   await withServer(
     {
-      env: TEST_ENV,
+      env: {
+        ...TEST_ENV,
+        FISH_AUDIO_API_KEY: "test-unused-fish-key",
+        FISH_AUDIO_VOICE_ID: "test-unused-voice",
+      },
       gemini: async () => "Olá, estou ouvindo.",
-      speech: async (text, settings) => {
-        speechCalls.push({ text, apiKey: settings.fishKey });
-        return "/api/audio/test-audio-id";
+      speech: async () => "/api/audio/test-audio-id",
+      fetcher: async (url) => {
+        outboundRequests.push(url);
+        throw new Error("A resposta de IA de teste não deve precisar de voz externa.");
       },
     },
     async (baseUrl) => {
@@ -496,49 +520,17 @@ test("Fish Audio synthesis runs automatically while its API key stays server-sid
         state: "speaking",
         audioUrl: "/api/audio/test-audio-id",
       });
-      assert.equal(speechCalls[0].text, "Olá, estou ouvindo.");
-      assert.equal(speechCalls[0].apiKey, TEST_ENV.FISH_AUDIO_API_KEY);
+      assert.deepEqual(outboundRequests, []);
       assert.equal(response.headers.get("content-security-policy")?.includes("unsafe-inline"), false);
     },
   );
 });
 
-test("Fish Audio failure keeps the real text reply and exposes the synthesis error", async () => {
-  await withServer(
-    {
-      env: { AI_PROVIDER: "Gemini", AI_API_KEY: "test-key" },
-      gemini: async () => "Resposta disponível.",
-      speech: async () => {
-        throw new Error("Fish Audio não está configurado.");
-      },
-    },
-    async (baseUrl) => {
-      await resetConversation(baseUrl);
-      const response = await fetch(`${baseUrl}/api/chat`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ message: "Responda" }),
-      });
-      assert.equal(response.status, 200);
-      assert.deepEqual(await response.json(), {
-        answer: "Resposta disponível.",
-        state: "standby",
-        voiceError: "Resposta recebida; não foi possível gerar voz: Fish Audio não está configurado.",
-      });
-    },
-  );
-});
-
-test("empty AI responses are rejected instead of sent to speech synthesis", async () => {
-  let speechCalled = false;
+test("empty AI responses are rejected before returning a response", async () => {
   await withServer(
     {
       env: TEST_ENV,
       gemini: async () => "   ",
-      speech: async () => {
-        speechCalled = true;
-        return "/api/audio/unused";
-      },
     },
     async (baseUrl) => {
       await resetConversation(baseUrl);
@@ -549,7 +541,6 @@ test("empty AI responses are rejected instead of sent to speech synthesis", asyn
       });
       assert.equal(response.status, 502);
       assert.match((await response.json()).error, /resposta sem texto/);
-      assert.equal(speechCalled, false);
     },
   );
 });
@@ -593,13 +584,13 @@ test("TURBO uses the first responding configured provider and tolerates partial 
       geminiStarted = true;
       throw new Error("Gemini indisponível");
     },
+    speech: async () => "/api/audio/turbo-test",
     fetcher: async (url) => {
       assert.match(url, /api\.deepseek\.com/);
       return new Response(JSON.stringify({
         choices: [{ message: { content: "Resposta DeepSeek." } }],
       }), { status: 200 });
     },
-    speech: async () => "/api/audio/turbo-test",
   }, async (baseUrl) => {
     await resetConversation(baseUrl);
     const response = await fetch(`${baseUrl}/api/chat`, {
@@ -632,6 +623,7 @@ test("FULL INTELLIGENCE queries available peers and synthesizes with OpenAI", as
       geminiStarted = true;
       return "Resposta Gemini.";
     },
+    speech: async () => "/api/audio/full-test",
     fetcher: async (url, options) => {
       const payload = JSON.parse(options.body);
       requests.push({ url, payload });
@@ -648,7 +640,6 @@ test("FULL INTELLIGENCE queries available peers and synthesizes with OpenAI", as
       assert.match(url, /api\.openai\.com/);
       return new Response(JSON.stringify({ output_text: "Síntese OpenAI." }), { status: 200 });
     },
-    speech: async () => "/api/audio/full-test",
   }, async (baseUrl) => {
     await resetConversation(baseUrl);
     const response = await fetch(`${baseUrl}/api/chat`, {
@@ -688,7 +679,6 @@ test("multi-AI chat bypasses FastAPI and reset clears its Express context", asyn
       assert.match(url, /\/api\/reset$/);
       return new Response(JSON.stringify({ cleared: true }), { status: 200 });
     },
-    speech: async () => "/api/audio/local-test",
   }, async (baseUrl) => {
     await resetConversation(baseUrl);
     for (const message of ["Primeira", "Segunda"]) {
@@ -726,7 +716,6 @@ test("Ollama local model participates in TURBO and FULL synthesis", async () => 
         done: true,
       }), { status: 200 });
     },
-    speech: async () => "/api/audio/ollama-test",
   }, async (baseUrl) => {
     await resetConversation(baseUrl);
     const response = await fetch(`${baseUrl}/api/chat`, {

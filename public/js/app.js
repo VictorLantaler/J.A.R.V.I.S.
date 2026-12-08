@@ -19,6 +19,7 @@ const taskPayload = document.querySelector("#task-payload");
 const taskList = document.querySelector("#task-list");
 const taskHistory = document.querySelector("#task-history");
 const taskServiceStatus = document.querySelector("#task-service-status");
+const presentationSpeakButton = document.querySelector("#presentation-speak");
 const startedAt = Date.now();
 const LISBON_TIME_ZONE = "Europe/Lisbon";
 
@@ -34,6 +35,9 @@ let reminderRefreshInFlight = false;
 let reminderErrorReported = false;
 let activeAudio = null;
 let activeSpeechItem = null;
+let activeNativeSpeech = null;
+let speechStartTimer = null;
+let presentationBriefing = "";
 const speechQueue = [];
 const taskActionLabels = {
   research_fetch: "PESQUISAR URL",
@@ -111,7 +115,7 @@ function setAssistantState(state, description = "") {
       standby: "Aguardando comando",
       listening: "Capturando fala — Web Speech API",
       processing: "Consultando modelo configurado",
-      speaking: "Reproduzindo resposta Fish Audio",
+      speaking: "Reproduzindo resposta",
       error: "Verifique o aviso de sessão",
     }[state];
   document.querySelector("#energy-readout").textContent =
@@ -385,7 +389,7 @@ function formatReminderDate(value) {
 }
 
 async function refreshReminders() {
-  if (reminderRefreshInFlight) return;
+  if (reminderRefreshInFlight) return null;
   reminderRefreshInFlight = true;
   try {
     const response = await fetch("/api/reminders", { cache: "no-store" });
@@ -431,11 +435,13 @@ async function refreshReminders() {
     upcomingReminder.title = nextReminder
       ? `${nextReminder.text} — ${formatReminderDate(nextReminder.dueAt)}`
       : "Nenhum lembrete pendente";
+    return reminders.filter((reminder) => !reminder.notifiedAt);
   } catch (error) {
     if (!reminderErrorReported) {
       pushNotification("LEMBRETES INDISPONÍVEIS", error.message, "error");
       reminderErrorReported = true;
     }
+    return null;
   } finally {
     reminderRefreshInFlight = false;
   }
@@ -542,7 +548,7 @@ async function readTaskResponse(response) {
 }
 
 async function refreshTaskDashboard() {
-  if (taskRefreshInFlight || document.hidden) return;
+  if (taskRefreshInFlight || document.hidden) return null;
   taskRefreshInFlight = true;
   try {
     const response = await fetch("/api/automation/tasks", { cache: "no-store" });
@@ -567,6 +573,7 @@ async function refreshTaskDashboard() {
     renderTaskHistory(Array.isArray(dashboard.history) ? dashboard.history : []);
     taskServiceStatus.textContent = "LIGADO";
     taskServiceStatus.classList.remove("task-service-error");
+    return { available: true, tasks: activeTasks };
   } catch (error) {
     taskServiceStatus.textContent = "PYTHON OFFLINE";
     taskServiceStatus.classList.add("task-service-error");
@@ -575,6 +582,7 @@ async function refreshTaskDashboard() {
     empty.className = "task-empty task-service-error";
     empty.textContent = error.message;
     taskList.replaceChildren(empty);
+    return { available: false, error: error.message };
   } finally {
     taskRefreshInFlight = false;
   }
@@ -649,12 +657,12 @@ function releaseSpeechItem(item) {
 }
 
 function playNextSpeech() {
-  if (activeAudio) return;
+  if (activeAudio || activeNativeSpeech) return;
   let item;
   let hadError = false;
   while (speechQueue.length) {
     item = speechQueue[0];
-    if (!item.ready && !item.error) {
+    if (!item.ready && !item.error && item.url) {
       setVoiceStatus("CARREGANDO ÁUDIO FISH AUDIO", "generating");
       return;
     }
@@ -663,8 +671,6 @@ function playNextSpeech() {
       hadError = true;
       releaseSpeechItem(item);
       setVoiceStatus("FALHA AO OBTER ÁUDIO", "unavailable");
-      pushNotification("ÁUDIO INDISPONÍVEL", item.error.message, "error");
-      showToast(`Não foi possível carregar o áudio Fish Audio: ${item.error.message}`);
       item = null;
       continue;
     }
@@ -677,6 +683,35 @@ function playNextSpeech() {
     if (currentState !== "processing" && currentState !== "listening") setTelemetryActive(false);
     return;
   }
+  if (item.nativeText) {
+    const utterance = new SpeechSynthesisUtterance(item.nativeText);
+    utterance.lang = "pt-BR";
+    activeNativeSpeech = utterance;
+    voiceStopButton.disabled = false;
+    setVoiceStatus("REPRODUZINDO RESPOSTA LOCAL", "speaking");
+    const finish = () => {
+      if (activeNativeSpeech !== utterance) return;
+      window.clearTimeout(speechStartTimer);
+      activeNativeSpeech = null;
+      if (speechQueue.length) playNextSpeech();
+      else {
+        voiceStopButton.disabled = true;
+        setVoiceStatus("VOZ AUTOMÁTICA ATIVA");
+        if (currentState === "speaking") setAssistantState("standby");
+        if (currentState !== "processing" && currentState !== "listening") setTelemetryActive(false);
+      }
+    };
+    utterance.onstart = () => setAssistantState("speaking", "Resposta falada localmente");
+    utterance.onend = finish;
+    utterance.onerror = finish;
+    speechStartTimer = window.setTimeout(() => finish(), 6000);
+    try {
+      window.speechSynthesis.speak(utterance);
+    } catch {
+      finish();
+    }
+    return;
+  }
   const { objectUrl } = item;
   const player = document.createElement("audio");
   player.controls = false;
@@ -686,29 +721,22 @@ function playNextSpeech() {
   activeSpeechItem = item;
   setVoiceStatus(speechQueue.length ? `REPRODUZINDO · +${speechQueue.length} NA FILA` : "REPRODUZINDO RESPOSTA", "speaking");
   voiceStopButton.disabled = false;
-  player.addEventListener("play", () => {
-    setAssistantState("speaking");
-    setTelemetryActive(true);
-    setVoiceStatus(speechQueue.length ? `REPRODUZINDO · +${speechQueue.length} NA FILA` : "REPRODUZINDO RESPOSTA", "speaking");
-  });
+  player.addEventListener("play", () => setAssistantState("speaking"));
   player.addEventListener("pause", () => {
     if (player !== activeAudio || player.ended) return;
     setVoiceStatus("ÁUDIO PAUSADO");
-    if (currentState === "speaking") setAssistantState("standby", "Áudio pausado");
   });
   player.addEventListener("ended", () => {
     player.remove();
     releaseSpeechItem(item);
     activeAudio = null;
     activeSpeechItem = null;
-    if (speechQueue.length) {
-      playNextSpeech();
-      return;
+    if (speechQueue.length) playNextSpeech();
+    else {
+      voiceStopButton.disabled = true;
+      setVoiceStatus("VOZ AUTOMÁTICA ATIVA");
+      if (currentState === "speaking") setAssistantState("standby");
     }
-    voiceStopButton.disabled = true;
-    setVoiceStatus("VOZ AUTOMÁTICA ATIVA");
-    if (currentState === "speaking") setAssistantState("standby");
-    if (currentState !== "processing" && currentState !== "listening") setTelemetryActive(false);
   });
   player.addEventListener("error", () => {
     player.remove();
@@ -716,11 +744,7 @@ function playNextSpeech() {
     activeAudio = null;
     activeSpeechItem = null;
     setVoiceStatus("ERRO AO REPRODUZIR", "unavailable");
-    pushNotification("ÁUDIO INDISPONÍVEL", "Não foi possível reproduzir esta fala.", "error");
     showToast("Não foi possível reproduzir o áudio Fish Audio.");
-    if (currentState === "speaking") setAssistantState("standby");
-    if (speechQueue.length) playNextSpeech();
-    else voiceStopButton.disabled = true;
   });
   void player.play().catch(() => {
     if (player !== activeAudio) return;
@@ -729,20 +753,12 @@ function playNextSpeech() {
     activeAudio = null;
     activeSpeechItem = null;
     setVoiceStatus("REPRODUÇÃO BLOQUEADA", "unavailable");
-    if (currentState === "speaking") {
-      setAssistantState("standby", "Resposta em texto — reprodução automática bloqueada");
-    }
-    showToast("O navegador bloqueou a reprodução automática do áudio.");
-    if (speechQueue.length) playNextSpeech();
-    else {
-      voiceStopButton.disabled = true;
-      if (currentState !== "processing" && currentState !== "listening") setTelemetryActive(false);
-    }
   });
 }
 
 function enqueueSpeech(url) {
   const item = {
+    url,
     objectUrl: null,
     ready: false,
     error: null,
@@ -751,11 +767,7 @@ function enqueueSpeech(url) {
   };
   speechQueue.push(item);
   voiceStopButton.disabled = false;
-  if (activeAudio) {
-    setVoiceStatus(`REPRODUZINDO · +${speechQueue.length} NA FILA`, "speaking");
-  } else {
-    setVoiceStatus("CARREGANDO ÁUDIO FISH AUDIO", "generating");
-  }
+  setVoiceStatus("CARREGANDO ÁUDIO FISH AUDIO", "generating");
   void fetch(url, { cache: "no-store", signal: item.controller.signal })
     .then((response) => {
       if (!response.ok) throw new Error(`O servidor respondeu HTTP ${response.status}.`);
@@ -774,8 +786,22 @@ function enqueueSpeech(url) {
     });
 }
 
+function enqueueLocalSpeech(text) {
+  if (!("speechSynthesis" in window) || typeof SpeechSynthesisUtterance !== "function") return false;
+  speechQueue.push({ nativeText: text, ready: true, error: null, cancelled: false });
+  voiceStopButton.disabled = false;
+  if (!activeAudio && !activeNativeSpeech) playNextSpeech();
+  return true;
+}
+
 function stopSpeech() {
   speechQueue.splice(0).forEach(releaseSpeechItem);
+  if (activeNativeSpeech) {
+    activeNativeSpeech.onend = null;
+    activeNativeSpeech.onerror = null;
+    activeNativeSpeech = null;
+    window.speechSynthesis.cancel();
+  }
   if (activeAudio) {
     activeAudio.pause();
     activeAudio.remove();
@@ -786,7 +812,6 @@ function stopSpeech() {
   voiceStopButton.disabled = true;
   setVoiceStatus("VOZ AUTOMÁTICA ATIVA");
   if (currentState === "speaking") setAssistantState("standby");
-  if (currentState !== "processing" && currentState !== "listening") setTelemetryActive(false);
 }
 
 function addThinkingIndicator() {
@@ -848,6 +873,9 @@ async function loadSystemStatus() {
     }
     document.querySelector("#ai-orb").classList.remove("configured");
     document.querySelector("#voice-orb").classList.remove("configured");
+    document.querySelector("#voice-model").textContent = "FISH AUDIO";
+    document.querySelector("#voice-status").textContent = "SEM RESPOSTA";
+    document.querySelector("#voice-status").className = "module-status unavailable";
     setVoiceStatus("FISH AUDIO SEM CONEXÃO", "unavailable");
     showToast(error.message);
   }
@@ -969,21 +997,13 @@ async function submitCommand(message) {
         : "Solicitação processada nesta sessão.",
       "normal",
     );
-    if (result.voiceError) {
-      setVoiceStatus("FISH AUDIO INDISPONÍVEL", "unavailable");
-      showToast(result.voiceError);
-      pushNotification("SÍNTESE INDISPONÍVEL", result.voiceError, "error");
-    }
     if (result.audioUrl) {
-      if (!activeAudio) {
-        setAssistantState("speaking", "Preparando reprodução Fish Audio");
-        setTelemetryActive(true);
-      }
+      setAssistantState("speaking", "Preparando reprodução Fish Audio");
+      setTelemetryActive(true);
       enqueueSpeech(result.audioUrl);
-    } else {
+    } else if (!enqueueLocalSpeech(result.answer)) {
       if (currentState === "processing") setAssistantState("standby");
-      if (!activeAudio) setTelemetryActive(false);
-      if (!result.voiceError) setVoiceStatus("VOZ AUTOMÁTICA ATIVA");
+      setTelemetryActive(false);
     }
   } catch (error) {
     addEntry("SISTEMA", error.message, { isError: true });
@@ -1079,7 +1099,7 @@ function renderWeather(current, daily, place) {
 }
 
 async function lookupWeather(latitude, longitude) {
-  if (weatherLookupPending) return;
+  if (weatherLookupPending) return null;
   weatherLookupPending = true;
   const button = document.querySelector("#weather-request");
   const place = document.querySelector("#weather-place");
@@ -1106,12 +1126,20 @@ async function lookupWeather(latitude, longitude) {
     const approximatePlace = `${latitude.toFixed(2)}°, ${longitude.toFixed(2)}°`;
     renderWeather(result.current, result.daily, approximatePlace);
     pushNotification("METEOROLOGIA ATUALIZADA", "Consulta autorizada ao Open-Meteo.");
+    return {
+      speechLocation: `${formatSpeechCoordinate(latitude)} de latitude e ${formatSpeechCoordinate(longitude)} de longitude`,
+      temperature: Number.isFinite(result.current.temperature_2m)
+        ? Math.round(result.current.temperature_2m)
+        : null,
+      condition: weatherDescriptions[result.current.weather_code] ?? "CONDIÇÃO ATUAL",
+    };
   } catch (error) {
     place.textContent = "Consulta indisponível";
     status.innerHTML = "<i></i> INDISPONÍVEL";
     status.classList.add("offline");
     showToast(error.message);
     pushNotification("METEOROLOGIA", error.message, "error");
+    return null;
   } finally {
     weatherLookupPending = false;
     button.disabled = false;
@@ -1126,28 +1154,110 @@ function requestWeather() {
     status.innerHTML = "<i></i> INDISPONÍVEL";
     status.classList.add("offline");
     showToast("Este navegador não oferece geolocalização.");
-    return;
+    return Promise.resolve(null);
   }
   const place = document.querySelector("#weather-place");
   place.textContent = "Aguardando autorização do navegador...";
   status.innerHTML = "<i></i> LOCALIZANDO";
   status.classList.remove("offline");
-  navigator.geolocation.getCurrentPosition(
-    ({ coords }) => {
-      weatherCoordinates = { latitude: coords.latitude, longitude: coords.longitude };
-      void lookupWeather(coords.latitude, coords.longitude);
-    },
-    (error) => {
-      place.textContent = "Localização não autorizada";
-      status.innerHTML = "<i></i> AUTORIZAÇÃO";
+  return new Promise((resolve) => {
+    try {
+      navigator.geolocation.getCurrentPosition(
+        async ({ coords }) => {
+          weatherCoordinates = { latitude: coords.latitude, longitude: coords.longitude };
+          resolve(await lookupWeather(coords.latitude, coords.longitude));
+        },
+        (error) => {
+          place.textContent = "Localização não autorizada";
+          status.innerHTML = "<i></i> AUTORIZAÇÃO";
+          status.classList.add("offline");
+          const message = error.code === error.PERMISSION_DENIED
+            ? "Localização não autorizada. Nenhuma coordenada foi enviada."
+            : "Não foi possível obter sua localização.";
+          showToast(message);
+          resolve(null);
+        },
+        { enableHighAccuracy: false, timeout: 10000, maximumAge: 300000 },
+      );
+    } catch (error) {
+      place.textContent = "Geolocalização indisponível";
+      status.innerHTML = "<i></i> INDISPONÍVEL";
       status.classList.add("offline");
-      const message = error.code === error.PERMISSION_DENIED
-        ? "Localização não autorizada. Nenhuma coordenada foi enviada."
-        : "Não foi possível obter sua localização.";
-      showToast(message);
-    },
-    { enableHighAccuracy: false, timeout: 10000, maximumAge: 300000 },
-  );
+      showToast(`Não foi possível solicitar a localização: ${error.message}`);
+      resolve(null);
+    }
+  });
+}
+
+function formatSpeechCoordinate(value) {
+  return new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 2 })
+    .format(value)
+    .replace(/^-/, "menos ");
+}
+
+function createPresentationBriefing(weather, taskDashboard, reminders) {
+  const parts = ["Olá. Aqui está o resumo do J.A.R.V.I.S."];
+  if (weather) {
+    const temperature = weather.temperature === null
+      ? "A temperatura não está disponível."
+      : `A temperatura é de ${weather.temperature} graus Celsius.`;
+    parts.push(`A localização aproximada é ${weather.speechLocation}. O clima está ${weather.condition.toLowerCase()}. ${temperature}`);
+  } else {
+    parts.push("Não foi possível obter a localização e a previsão do tempo.");
+  }
+
+  const events = document.querySelector("#calendar-events").textContent.trim();
+  parts.push(events && events !== "NÃO CONFIGURADO"
+    ? `Eventos: ${events}.`
+    : "O calendário ainda não tem eventos configurados.");
+
+  if (!taskDashboard?.available) {
+    parts.push(`Não foi possível consultar as tarefas${taskDashboard?.error ? `: ${taskDashboard.error}` : ""}.`);
+  } else if (taskDashboard.tasks.length === 0) {
+    parts.push("Não há tarefas pendentes ou em execução.");
+  } else {
+    const taskNames = taskDashboard.tasks
+      .slice(0, 3)
+      .map((task) => taskActionLabels[task.action] || task.action.replaceAll("_", " "));
+    const additionalTasks = taskDashboard.tasks.length - taskNames.length;
+    parts.push(
+      `Há ${taskDashboard.tasks.length} tarefa${taskDashboard.tasks.length === 1 ? "" : "s"} pendente${taskDashboard.tasks.length === 1 ? "" : "s"} ou em execução: ${taskNames.join(", ")}${additionalTasks > 0 ? ` e mais ${additionalTasks}` : ""}.`,
+    );
+  }
+
+  if (reminders === null) {
+    parts.push("Não foi possível consultar os lembretes.");
+  } else if (reminders.length === 0) {
+    parts.push("Não há lembretes pendentes.");
+  } else {
+    const nextReminders = reminders.slice(0, 3)
+      .map((reminder) => `${reminder.text}, para ${formatReminderDate(reminder.dueAt)}`);
+    const additionalReminders = reminders.length - nextReminders.length;
+    parts.push(
+      `${reminders.length} lembrete${reminders.length === 1 ? "" : "s"} pendente${reminders.length === 1 ? "" : "s"}. ${nextReminders.join(". ")}${additionalReminders > 0 ? `. E mais ${additionalReminders}` : ""}.`,
+    );
+  }
+  return parts.join(" ");
+}
+
+async function preparePresentationBriefing() {
+  const [weather, tasks, reminders] = await Promise.all([
+    requestWeather(),
+    refreshTaskDashboard(),
+    refreshReminders(),
+  ]);
+  presentationBriefing = createPresentationBriefing(weather, tasks, reminders);
+  presentationSpeakButton.disabled = false;
+  enqueueLocalSpeech(presentationBriefing);
+}
+
+function speakPresentationBriefing() {
+  if (!presentationBriefing) {
+    showToast("O resumo da apresentação ainda está a ser preparado.");
+    return;
+  }
+  stopSpeech();
+  enqueueLocalSpeech(presentationBriefing);
 }
 
 function setupPrivacyDialog() {
@@ -1206,7 +1316,7 @@ microphoneButton.addEventListener("click", () => {
   }
 });
 
-document.querySelector("#weather-request").addEventListener("click", requestWeather);
+document.querySelector("#weather-request").addEventListener("click", () => void requestWeather());
 
 document.querySelector("#calendar-previous").addEventListener("click", () => {
   displayedCalendarMonth = new Date(Date.UTC(
@@ -1227,6 +1337,7 @@ document.querySelector("#calendar-next").addEventListener("click", () => {
 });
 
 voiceStopButton.addEventListener("click", stopSpeech);
+presentationSpeakButton.addEventListener("click", speakPresentationBriefing);
 
 document.addEventListener("keydown", (event) => {
   const key = event.key.toLowerCase();
@@ -1304,9 +1415,7 @@ setupPrivacyDialog();
 initializeBootSequence();
 void loadSystemStatus();
 void updateSystemMonitor();
-void refreshTaskDashboard();
-void refreshReminders();
-void requestWeather();
+void preparePresentationBriefing();
 window.setInterval(() => {
   void refreshTaskDashboard();
 }, 4000);

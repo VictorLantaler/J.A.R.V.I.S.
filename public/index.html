@@ -191,6 +191,15 @@
             <div class="core-readout readout-bottom"><span>MALHA VETORIAL</span><strong>ATIVA</strong></div>
             <div class="core-tick tick-left" aria-hidden="true"></div>
             <div class="core-tick tick-right" aria-hidden="true"></div>
+            <div class="core-controls" role="group" aria-label="Controlos de zoom e posição do núcleo">
+              <button type="button" data-core-action="zoom-in" aria-label="Aumentar zoom do núcleo" title="Aumentar zoom">+</button>
+              <button type="button" data-core-action="zoom-out" aria-label="Diminuir zoom do núcleo" title="Diminuir zoom">−</button>
+              <button type="button" data-core-action="pan-left" aria-label="Mover núcleo para a esquerda" title="Mover para a esquerda">←</button>
+              <button type="button" data-core-action="pan-right" aria-label="Mover núcleo para a direita" title="Mover para a direita">→</button>
+              <button type="button" data-core-action="reset" aria-label="Repor zoom e posição do núcleo" title="Repor vista">↺</button>
+            </div>
+            <button type="button" class="presentation-speak-button" id="presentation-speak" aria-label="Ouvir o resumo da apresentação" disabled>OUVIR RESUMO</button>
+            <span class="core-gesture-hint">RODA: ZOOM · ARRASTAR: MOVER</span>
             <span class="fullscreen-hint" aria-hidden="true">F / ESC</span>
           </div>
           <div class="core-state-row">
@@ -311,13 +320,15 @@
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
               </button>
             </form>
-            <div class="task-section-heading"><span>FILA / EXECUÇÃO</span><span id="task-queue-count">00</span></div>
-            <div class="task-list" id="task-list" aria-live="polite">
-              <p class="task-empty">A ligar ao serviço Python...</p>
-            </div>
-            <div class="task-section-heading history-heading"><span>HISTÓRICO RECENTE</span></div>
-            <div class="task-history" id="task-history" aria-live="polite">
-              <p class="task-empty">A carregar histórico...</p>
+            <div class="task-lower-content">
+              <div class="task-section-heading"><span>FILA / EXECUÇÃO</span><span id="task-queue-count">00</span></div>
+              <div class="task-list" id="task-list" aria-live="polite">
+                <p class="task-empty">A ligar ao serviço Python...</p>
+              </div>
+              <div class="task-section-heading history-heading"><span>HISTÓRICO RECENTE</span></div>
+              <div class="task-history" id="task-history" aria-live="polite">
+                <p class="task-empty">A carregar histórico...</p>
+              </div>
             </div>
           </section>
         </aside>
@@ -332,7 +343,7 @@
           <h2 id="privacy-title">Sua sessão, suas escolhas.</h2>
           <ul>
             <li>No modo TURBO, a mensagem vai em paralelo aos provedores configurados, incluindo Ollama local; no modo FULL, as respostas são sintetizadas pela OpenAI.</li>
-            <li>As respostas são enviadas à Fish Audio para síntese de voz quando o serviço está configurado.</li>
+            <li>As respostas faladas são sintetizadas localmente pelo navegador; o texto de voz não é enviado a um serviço externo.</li>
             <li>O reconhecimento de voz do navegador converte fala em texto no serviço do navegador; o comando transcrito só então é enviado ao modo de IA selecionado.</li>
             <li>Conversas e áudio ficam apenas na memória durante a sessão. Lembretes confirmados são guardados localmente em data/reminders.json e permanecem após reiniciar; ainda não são criptografados.</li>
             <li>A previsão do tempo só é consultada após você autorizar a localização; coordenadas são enviadas ao Open-Meteo.</li>

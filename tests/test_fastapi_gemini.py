@@ -60,6 +60,10 @@ class FastApiAppTests(unittest.TestCase):
                     latency_ms=1.5,
                 ),
             ),
+            patch(
+                "backend.app.services.fish_audio.FishAudioClient.synthesize",
+                return_value=("test-audio-id", b"test-audio"),
+            ) as synthesize,
         ):
             response = self.client.post(
                 "/api/chat",
@@ -69,11 +73,13 @@ class FastApiAppTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         body = response.json()
         self.assertEqual(body["answer"], "Resposta FastAPI")
-        self.assertEqual(body["state"], "standby")
+        self.assertEqual(body["state"], "speaking")
+        self.assertEqual(body["audio_url"], "/api/audio/test-audio-id")
         self.assertEqual(body["provider"], "gemini")
         self.assertEqual(body["model"], "test-model")
         self.assertEqual(body["latency_ms"], 1.5)
         self.assertIn("conversation_id", body)
+        synthesize.assert_called_once_with("Resposta FastAPI")
 
 
 class FastApiSettingsTests(unittest.TestCase):
