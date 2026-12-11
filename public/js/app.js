@@ -1,4 +1,5 @@
-import { createHolographicCore } from "./core.js";
+import { gsap } from "/vendor/gsap/index.js";
+import { createAmbientHologram, createHolographicCore } from "./core.js";
 
 const app = document.querySelector("#app");
 const feed = document.querySelector("#conversation-feed");
@@ -13,6 +14,11 @@ const voiceStopButton = document.querySelector("#voice-stop-button");
 const privacyModal = document.querySelector("#privacy-modal");
 const notificationList = document.querySelector("#notification-list");
 const notificationCount = document.querySelector("#notification-count");
+const notificationToggle = document.querySelector("#notifications-toggle");
+const notificationToggleCount = document.querySelector("#notification-toggle-count");
+const environmentTabs = document.querySelectorAll("[data-environment-target]");
+const environmentPanels = document.querySelectorAll(".side-column .hud-panel");
+const ambientCanvas = document.querySelector("#ambient-canvas");
 const taskCreateForm = document.querySelector("#task-create-form");
 const taskAction = document.querySelector("#task-action");
 const taskPayload = document.querySelector("#task-payload");
@@ -24,13 +30,20 @@ const startedAt = Date.now();
 const LISBON_TIME_ZONE = "Europe/Lisbon";
 
 let holographicCore;
+let ambientHologram;
 let currentState = "standby";
+let currentEnvironment = "command";
+let notificationsOpen = false;
 let messageCount = 0;
 let weatherLookupPending = false;
 let weatherCoordinates = null;
 let recognition = null;
 let notificationTotal = 1;
 let taskRefreshInFlight = false;
+let taskRetryCount = 0;
+let taskRetryAt = 0;
+const TASK_RETRY_BASE_MS = 10_000;
+const TASK_RETRY_MAX_MS = 60_000;
 let reminderRefreshInFlight = false;
 let reminderErrorReported = false;
 let activeAudio = null;
@@ -56,6 +69,14 @@ const taskStatusLabels = {
 let currentLisbonDate = getLisbonDate();
 let selectedCalendarDate = dateKey(currentLisbonDate);
 let displayedCalendarMonth = new Date(Date.UTC(currentLisbonDate.year, currentLisbonDate.month - 1, 1));
+
+const ENVIRONMENT_PANELS = {
+  command: ["clock-panel", "calendar-panel", "identity-panel"],
+  weather: ["weather-panel"],
+  intelligence: ["intelligence-panel", "diagnostics-panel"],
+  system: ["system-monitor-panel", "task-manager-panel"],
+  navigation: ["navigation-panel"],
+};
 
 function getLisbonDate(date = new Date()) {
   const parts = new Intl.DateTimeFormat("en-CA", {
@@ -127,6 +148,124 @@ function setAssistantState(state, description = "") {
       error: "ATENÇÃO",
     }[state];
   holographicCore?.setState(state);
+}
+
+function renderEnvironmentPanels({ animate = true } = {}) {
+  const visiblePanels = new Set(ENVIRONMENT_PANELS[currentEnvironment]);
+  if (notificationsOpen) visiblePanels.add("notifications-panel");
+  const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  app.dataset.environment = currentEnvironment;
+  environmentTabs.forEach((tab) => {
+    tab.setAttribute("aria-pressed", String(tab.dataset.environmentTarget === currentEnvironment));
+  });
+  notificationToggle.setAttribute("aria-expanded", String(notificationsOpen));
+
+  environmentPanels.forEach((panel) => {
+    const shouldShow = [...visiblePanels].some((className) => panel.classList.contains(className));
+    gsap.killTweensOf(panel);
+    if (shouldShow) {
+      if (!panel.hidden && panel.getAttribute("aria-hidden") !== "true") return;
+      panel.hidden = false;
+      panel.inert = false;
+      panel.setAttribute("aria-hidden", "false");
+      if (!animate || reducedMotion) {
+        gsap.set(panel, { clearProps: "opacity,transform,visibility" });
+        return;
+      }
+      gsap.fromTo(
+        panel,
+        { autoAlpha: 0, y: 12, scale: 0.985 },
+        { autoAlpha: 1, y: 0, scale: 1, duration: 0.38, ease: "power2.out", clearProps: "opacity,transform,visibility" },
+      );
+      return;
+    }
+
+    if (panel.hidden) return;
+    panel.inert = true;
+    panel.setAttribute("aria-hidden", "true");
+    const hidePanel = () => {
+      panel.hidden = true;
+      gsap.set(panel, { clearProps: "opacity,transform,visibility" });
+    };
+    if (!animate || reducedMotion) {
+      hidePanel();
+      return;
+    }
+    gsap.to(panel, {
+      autoAlpha: 0,
+      y: -8,
+      duration: 0.2,
+      ease: "power1.in",
+      onComplete: hidePanel,
+    });
+  });
+}
+
+function transitionSceneCanvas(canvas, setVisible, visible, targetOpacity, { animate, reducedMotion }) {
+  gsap.killTweensOf(canvas);
+  if (!animate || reducedMotion) {
+    setVisible(visible);
+    canvas.style.opacity = visible ? String(targetOpacity) : "0";
+    return;
+  }
+  if (visible) {
+    setVisible(true);
+    gsap.to(canvas, { opacity: targetOpacity, duration: 0.48, ease: "power2.out" });
+    return;
+  }
+  gsap.to(canvas, {
+    opacity: 0,
+    duration: 0.32,
+    ease: "power1.in",
+    onComplete: () => setVisible(false),
+  });
+}
+
+function switchEnvironment(nextEnvironment, { animate = true } = {}) {
+  if (!Object.hasOwn(ENVIRONMENT_PANELS, nextEnvironment)) {
+    throw new Error(`Ambiente holográfico desconhecido: ${nextEnvironment}`);
+  }
+  notificationsOpen = false;
+  currentEnvironment = nextEnvironment;
+  ambientHologram?.setEnvironment(currentEnvironment);
+  const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (holographicCore) {
+    transitionSceneCanvas(
+      document.querySelector("#core-canvas"),
+      (visible) => holographicCore.setVisible(visible),
+      nextEnvironment !== "navigation",
+      1,
+      { animate, reducedMotion },
+    );
+  }
+  if (ambientHologram) {
+    transitionSceneCanvas(
+      ambientCanvas,
+      (visible) => ambientHologram.setVisible(visible),
+      nextEnvironment !== "command",
+      nextEnvironment === "navigation" ? 1 : 0.46,
+      { animate, reducedMotion },
+    );
+  }
+  renderEnvironmentPanels({ animate });
+}
+
+function setNotificationsOpen(isOpen) {
+  notificationsOpen = isOpen;
+  renderEnvironmentPanels();
+}
+
+function selectEnvironmentFromCommand(command) {
+  const normalized = command.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  const environmentIntents = [
+    { environment: "weather", pattern: /\b(clima|tempo|meteorologia|previsao)\b/ },
+    { environment: "intelligence", pattern: /\b(inteligencia|assistente|modelo|provedor|ia)\b/ },
+    { environment: "system", pattern: /\b(sistema|cpu|memoria|tarefas|processos|diagnostico)\b/ },
+    { environment: "navigation", pattern: /\b(navegacao|mapa|mapas|rota|localizacao)\b/ },
+  ];
+  const intent = environmentIntents.find(({ pattern }) => pattern.test(normalized));
+  if (intent) switchEnvironment(intent.environment);
+  if (/\b(notificacoes|avisos)\b/.test(normalized)) setNotificationsOpen(true);
 }
 
 function updateClock() {
@@ -276,6 +415,7 @@ function pushNotification(title, message, kind = "normal") {
   }
   notificationTotal += 1;
   notificationCount.textContent = String(notificationTotal).padStart(2, "0");
+  notificationToggleCount.textContent = String(notificationTotal).padStart(2, "0");
 }
 
 function addEntry(speaker, text, { isError = false } = {}) {
@@ -547,8 +687,9 @@ async function readTaskResponse(response) {
   return result;
 }
 
-async function refreshTaskDashboard() {
+async function refreshTaskDashboard({ force = false } = {}) {
   if (taskRefreshInFlight || document.hidden) return null;
+  if (!force && Date.now() < taskRetryAt) return null;
   taskRefreshInFlight = true;
   try {
     const response = await fetch("/api/automation/tasks", { cache: "no-store" });
@@ -573,15 +714,30 @@ async function refreshTaskDashboard() {
     renderTaskHistory(Array.isArray(dashboard.history) ? dashboard.history : []);
     taskServiceStatus.textContent = "LIGADO";
     taskServiceStatus.classList.remove("task-service-error");
+    taskRetryCount = 0;
+    taskRetryAt = 0;
     return { available: true, tasks: activeTasks };
   } catch (error) {
+    taskRetryCount += 1;
+    const retryDelay = Math.min(
+      TASK_RETRY_MAX_MS,
+      TASK_RETRY_BASE_MS * (2 ** Math.min(taskRetryCount - 1, 3)),
+    );
+    taskRetryAt = Date.now() + retryDelay;
     taskServiceStatus.textContent = "PYTHON OFFLINE";
     taskServiceStatus.classList.add("task-service-error");
     document.querySelector("#task-queue-count").textContent = "--";
     const empty = document.createElement("p");
     empty.className = "task-empty task-service-error";
     empty.textContent = error.message;
-    taskList.replaceChildren(empty);
+    const retry = document.createElement("button");
+    retry.className = "task-action-button";
+    retry.type = "button";
+    retry.textContent = "TENTAR NOVAMENTE";
+    retry.addEventListener("click", () => {
+      void refreshTaskDashboard({ force: true });
+    });
+    taskList.replaceChildren(empty, retry);
     return { available: false, error: error.message };
   } finally {
     taskRefreshInFlight = false;
@@ -616,7 +772,7 @@ taskCreateForm.addEventListener("submit", async (event) => {
     });
     await readTaskResponse(response);
     taskPayload.value = "";
-    await refreshTaskDashboard();
+    await refreshTaskDashboard({ force: true });
   } catch (error) {
     showToast(error.message);
   } finally {
@@ -634,10 +790,10 @@ taskList.addEventListener("click", async (event) => {
       method: "POST",
     });
     await readTaskResponse(response);
-    await refreshTaskDashboard();
+    await refreshTaskDashboard({ force: true });
   } catch (error) {
     showToast(error.message);
-    await refreshTaskDashboard();
+    await refreshTaskDashboard({ force: true });
   }
 });
 
@@ -965,6 +1121,7 @@ async function updateSystemMonitor() {
 async function submitCommand(message) {
   const userMessage = message.trim();
   if (!userMessage || sendButton.disabled) return;
+  selectEnvironmentFromCommand(userMessage);
   addEntry("VOCÊ", userMessage);
   commandInput.value = "";
   sendButton.disabled = true;
@@ -1296,14 +1453,24 @@ function initializeBootSequence() {
 }
 
 function initializeCore() {
+  let coreStarted = false;
   try {
     holographicCore = createHolographicCore(document.querySelector("#core-canvas"));
+    coreStarted = true;
   } catch (error) {
     document.querySelector("#core-canvas").hidden = true;
     document.querySelector(".core-center-name").textContent = "CORE OFFLINE";
     setAssistantState("error", "Renderização 3D indisponível neste navegador");
     showToast(`Three.js não conseguiu iniciar: ${error.message}`);
   }
+  try {
+    ambientHologram = createAmbientHologram(ambientCanvas);
+  } catch (error) {
+    ambientCanvas.hidden = true;
+    app.classList.add("ambient-fallback");
+    if (coreStarted) showToast(`Fundo 3D indisponível: ${error.message}`);
+  }
+  switchEnvironment(currentEnvironment, { animate: false });
 }
 
 commandForm.addEventListener("submit", (event) => {
@@ -1325,6 +1492,10 @@ microphoneButton.addEventListener("click", () => {
 });
 
 document.querySelector("#weather-request").addEventListener("click", () => void requestWeather());
+environmentTabs.forEach((tab) => {
+  tab.addEventListener("click", () => switchEnvironment(tab.dataset.environmentTarget));
+});
+notificationToggle.addEventListener("click", () => setNotificationsOpen(!notificationsOpen));
 
 document.querySelector("#calendar-previous").addEventListener("click", () => {
   displayedCalendarMonth = new Date(Date.UTC(

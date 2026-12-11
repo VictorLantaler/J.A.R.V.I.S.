@@ -49,7 +49,9 @@ test("serves the HUD assets and truthful status without secrets", async () => {
       appResponse,
       coreResponse,
       threeResponse,
+      gsapResponse,
       logoResponse,
+      earthTextureResponse,
       statusResponse,
       metricsResponse,
     ] = await Promise.all([
@@ -58,7 +60,9 @@ test("serves the HUD assets and truthful status without secrets", async () => {
       fetch(`${baseUrl}/js/app.js`),
       fetch(`${baseUrl}/js/core.js`),
       fetch(`${baseUrl}/vendor/three/build/three.module.js`),
+      fetch(`${baseUrl}/vendor/gsap/index.js`),
       fetch(`${baseUrl}/images/arc-reactor.png`),
+      fetch(`${baseUrl}/assets/earth_texture.jpg`),
       fetch(`${baseUrl}/api/status`),
       fetch(`${baseUrl}/api/system/metrics`),
     ]);
@@ -68,10 +72,14 @@ test("serves the HUD assets and truthful status without secrets", async () => {
     assert.match(page, /VISUALIZAÇÃO SIMULADA/);
     assert.match(page, /class="weather-globe"/);
     assert.match(page, /data-core-action="zoom-in"/);
-    assert.match(page, /data-core-action="pan-left"/);
     assert.match(page, /data-core-action="reset"/);
+    assert.doesNotMatch(page, /data-core-action="pan-(?:left|right)"/);
     assert.match(page, /id="presentation-speak"/);
     assert.match(page, /id="ai-mode"/);
+    assert.match(page, /id="ambient-canvas"/);
+    assert.match(page, /data-environment-target="weather"/);
+    assert.match(page, /id="notifications-toggle"/);
+    assert.match(page, /class="hud-panel notifications-panel" id="notifications-panel"[^>]*hidden/);
     assert.match(page, /08/);
     assert.match(page, /MONITORIZAÇÃO DO SISTEMA/);
     assert.match(page, /WAVEFORM · VISUAL/);
@@ -83,6 +91,13 @@ test("serves the HUD assets and truthful status without secrets", async () => {
     assert.doesNotMatch(page, /voice-toggle|FALAR RESPOSTAS/);
     assert.doesNotMatch(page, /98\.7|36\.8°C/);
     assert.equal(styleResponse.status, 200);
+    assert.equal(gsapResponse.status, 200);
+    assert.equal(earthTextureResponse.status, 200);
+    assert.match(earthTextureResponse.headers.get("content-type"), /image\/jpeg/);
+    const earthTexture = new Uint8Array(await earthTextureResponse.arrayBuffer());
+    assert.ok(earthTexture.length > 100_000);
+    assert.deepEqual([...earthTexture.slice(0, 3)], [0xff, 0xd8, 0xff]);
+    assert.match(gsapResponse.headers.get("content-type"), /javascript/);
     assert.match(styleResponse.headers.get("content-type"), /text\/css/);
     const styles = await styleResponse.text();
     const fullscreenStyles = styles.split("/* Full-viewport command-center composition */")[1];
@@ -105,6 +120,8 @@ test("serves the HUD assets and truthful status without secrets", async () => {
     assert.match(styles, /\.command-dock \.mic-button\s*\{[^}]*width:\s*34px;/s);
     assert.match(styles, /\.side-column\s*\{[^}]*scrollbar-width:\s*none;/s);
     assert.match(styles, /\.command-dock\s*\{[^}]*grid-template-columns:/s);
+    assert.match(styles, /#app > \.command-dock\s*\{[^}]*position: fixed;[^}]*left: 50vw;/s);
+    assert.match(styles, /\.notifications-panel\s*\{[^}]*max-height: min\(42vh, 320px\);/s);
     assert.match(styles, /\.voice-led\s*\{[^}]*animation: led-pulse/s);
     assert.match(styles, /\.weather-symbol \.globe-texture\s*\{[^}]*animation: globe-rotation/s);
     assert.match(styles, /@media \(prefers-reduced-motion: reduce\)[\s\S]*\.weather-symbol \.globe-texture\s*\{[^}]*animation: none;/s);
@@ -128,27 +145,45 @@ test("serves the HUD assets and truthful status without secrets", async () => {
     assert.match(styles, /\.conversation-feed \.chat-entry time\s*\{[^}]*color:\s*#9d8c5b;/s);
     assert.equal(coreResponse.status, 200);
     const coreScript = await coreResponse.text();
-    assert.match(coreScript, /\(baseCameraDistance \/ zoomScale\) \* \(1 \+ Math\.sin\(elapsed \* 0\.31\) \* 0\.012\)/);
     assert.match(coreScript, /const CORE_SCENE_RADIUS = 5\.5;/);
     assert.match(coreScript, /renderer\.setPixelRatio\(pixelRatio\)/);
     assert.match(coreScript, /matchMedia\(`\(resolution: \$\{window\.devicePixelRatio \|\| 1\}dppx\)`\)/);
-    assert.match(coreScript, /core\.scale\.setScalar\(CORE_BASE_SCALE \* pulse\)/);
+    assert.match(coreScript, /camera\.position\.set\(0, 0, distance\)/);
+    assert.doesNotMatch(coreScript, /camera\.position\.[xyz]\s*=/);
+    assert.match(coreScript, /coreSphere\.rotation\.y \+= delta/);
+    assert.doesNotMatch(coreScript, /core\.rotation\.[xyz]\s*=/);
+    assert.match(coreScript, /orbitalParticles\.rotation\.y \+= delta/);
+    assert.doesNotMatch(coreScript, /position\.setXYZ|orbitalParticles\.update/);
+    assert.doesNotMatch(coreScript, /new THREE\.(?:AxesHelper|GridHelper)\(/);
+    assert.match(coreScript, /new THREE\.TextureLoader\(\)\.load\(\s*"\/assets\/earth_texture\.jpg"/);
+    assert.match(coreScript, /map:\s*earthTexture/);
+    assert.match(coreScript, /new THREE\.MeshBasicMaterial\(\{\s*map:\s*earthTexture,\s*color:\s*0xffffff,/);
+    assert.match(coreScript, /opacity:\s*0\.2,\s*blending:\s*THREE\.AdditiveBlending/);
+    assert.match(coreScript, /earthMesh\.rotation\.y \+= delta \* rotationSpeed/);
+    assert.match(coreScript, /navigation: \{[^}]*scale: 0\.62/);
+    assert.match(coreScript, /targetPositionY = next === "navigation" \? 0\.6 : 0/);
+    assert.match(coreScript, /globe\.position\.y \+= \(targetPositionY - globe\.position\.y\) \* ease/);
+    assert.doesNotMatch(coreScript, /globe\.rotation\.[xy]\s*=/);
+    assert.doesNotMatch(coreScript, /globeShell|innerCore/);
     assert.match(coreScript, /addEventListener\("wheel", handleWheel, \{ passive: false \}\)/);
-    assert.match(coreScript, /setPointerCapture\(event\.pointerId\)/);
-    assert.match(coreScript, /camera\.position\.z = \(baseCameraDistance \/ zoomScale\)/);
-    assert.match(coreScript, /const panBy = \(horizontal, vertical\) =>/);
+    assert.doesNotMatch(coreScript, /pointermove|setPointerCapture|const panBy/);
+    assert.doesNotMatch(coreScript, /group\.position\.[xy]\s*=/);
     assert.match(coreScript, /core\.getWorldPosition\(centerLabelPosition\)\.project\(camera\)/);
     assert.match(coreScript, /--core-label-offset-x/);
     assert.match(coreScript, /--core-label-offset-y/);
     assert.match(styles, /\.core-center-label\s*\{[^}]*top:\s*50%;[^}]*left:\s*50%;[^}]*translate3d\(calc\(-50% \+ var\(--core-label-offset-x/);
-    assert.match(coreScript, /speedVariation = 1 \+ Math\.sin/);
-    assert.match(coreScript, /group\.position\.x = Math\.cos\(elapsed \* orbitSpeed \+ phase\) \* orbitX/);
+    assert.match(coreScript, /group\.rotation\.z \+= delta \* speed \* multiplier/);
+    assert.match(styles, /\.app-shell\s*\{\s*background:\s*#080B12;\s*\}/);
     assert.match(styles, /\.right-column \.hud-panel\s*\{[^}]*flex:\s*0 0 auto;/s);
     assert.match(styles, /@media \(max-width: 1000px\)[\s\S]*\.right-column\s*\{[^}]*max-height:\s*none;/s);
     assert.match(styles, /@media \(max-width: 560px\)[\s\S]*\.voice-stop-button\s*\{[^}]*font-size:\s*0;/s);
     assert.equal(appResponse.status, 200);
     assert.match(appResponse.headers.get("content-type"), /javascript/);
     const appScript = await appResponse.text();
+    assert.match(appScript, /TASK_RETRY_BASE_MS = 10_000/);
+    assert.match(appScript, /TASK_RETRY_MAX_MS = 60_000/);
+    assert.match(appScript, /nextEnvironment === "navigation" \? 1 : 0\.46/);
+    assert.match(appScript, /TENTAR NOVAMENTE/);
     assert.match(appScript, /\["f", "p"\]/);
     assert.match(appScript, /const fullscreenTarget = key === "p" \? app : coreWrap/);
     assert.match(appScript, /mode: aiMode\.value/);
@@ -221,6 +256,22 @@ test("proxies task management only to the configured Python service", async () =
     const response = await fetch(`${baseUrl}/api/automation/tasks`);
     assert.equal(response.status, 503);
     assert.match((await response.json()).error, /serviço Python/);
+  });
+
+  const unavailableError = Object.assign(new Error("fetch failed"), {
+    cause: Object.assign(new Error("connection refused"), { code: "ECONNREFUSED" }),
+  });
+  await withServer({
+    env: { ...TEST_ENV, JARVIS_FASTAPI_URL: "http://python.local" },
+    fetcher: async () => {
+      throw unavailableError;
+    },
+  }, async (baseUrl) => {
+    const response = await fetch(`${baseUrl}/api/automation/tasks`);
+    assert.equal(response.status, 503);
+    const result = await response.json();
+    assert.match(result.error, /ECONNREFUSED/);
+    assert.match(result.error, /JARVIS_FASTAPI_URL/);
   });
 });
 

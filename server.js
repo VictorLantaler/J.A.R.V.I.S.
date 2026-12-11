@@ -330,7 +330,9 @@ export function createApp({
 
   app.use("/api/automation", async (request, response) => {
     if (!fastapiUrl) {
-      response.status(503).json({ error: "O serviço Python de automação não está ligado." });
+      response.status(503).json({
+        error: "O serviço Python de automação não está ligado. Configure JARVIS_FASTAPI_URL ou inicie npm run start:fastapi.",
+      });
       return;
     }
     try {
@@ -344,8 +346,16 @@ export function createApp({
         .status(upstream.status)
         .type(upstream.headers.get("content-type") || "application/json")
         .send(await upstream.text());
-    } catch {
-      response.status(503).json({ error: "Não foi possível contactar o serviço Python de automação." });
+    } catch (error) {
+      const code = error?.cause?.code || error?.code;
+      const reason = error?.name === "TimeoutError"
+        ? "O serviço Python de automação excedeu o tempo limite."
+        : code
+          ? `Não foi possível contactar o serviço Python de automação (${code}).`
+          : "Não foi possível contactar o serviço Python de automação.";
+      response.status(503).json({
+        error: `${reason} Verifique JARVIS_FASTAPI_URL e o estado do FastAPI.`,
+      });
     }
   });
 
@@ -628,6 +638,7 @@ export function createApp({
   });
 
   app.use("/vendor/three", express.static(path.join(ROOT, "node_modules/three")));
+  app.use("/vendor/gsap", express.static(path.join(ROOT, "node_modules/gsap")));
   app.use(express.static(path.join(ROOT, "public"), { index: "index.html" }));
   app.use((error, _request, response, _next) => {
     if (response.headersSent) return;

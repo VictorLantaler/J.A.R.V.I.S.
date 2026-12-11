@@ -22,7 +22,14 @@
       <p>INICIALIZANDO SISTEMAS</p>
     </div>
 
-    <div class="app-shell is-booting" id="app">
+    <div class="app-shell is-booting" id="app" data-environment="command">
+      <canvas id="ambient-canvas" aria-hidden="true"></canvas>
+      <canvas id="core-canvas" aria-label="Núcleo holográfico tridimensional animado"></canvas>
+      <div class="core-center-label" aria-hidden="true">
+        <span class="core-center-overline">PERSONAL AI</span>
+        <span class="core-center-name">J.A.R.V.I.S.</span>
+        <span class="core-center-sub">NEURAL INTERFACE</span>
+      </div>
       <header class="topbar">
         <div class="brand-lockup">
           <div class="reactor-mark brand-symbol" aria-hidden="true"><img src="/images/arc-reactor.png" alt="" /></div>
@@ -60,7 +67,7 @@
             <div class="data-line"><span>FORMATO</span><strong>24H / LISBON</strong></div>
           </section>
 
-          <section class="hud-panel weather-panel" aria-labelledby="weather-heading">
+          <section class="hud-panel weather-panel" aria-labelledby="weather-heading" hidden>
             <div class="panel-heading">
               <span class="section-index">02</span>
               <h2 id="weather-heading">METEOROLOGIA</h2>
@@ -143,7 +150,7 @@
             <div class="data-line"><span>PRÓXIMO LEMBRETE</span><strong id="upcoming-reminder">NENHUM</strong></div>
           </section>
 
-          <section class="hud-panel system-monitor-panel" aria-labelledby="system-monitor-heading">
+          <section class="hud-panel system-monitor-panel" aria-labelledby="system-monitor-heading" hidden>
             <div class="panel-heading">
               <span class="section-index">SYS</span>
               <h2 id="system-monitor-heading">MONITORIZAÇÃO DO SISTEMA</h2>
@@ -178,28 +185,32 @@
             <div><span class="micro-label">NÚCLEO DE INTELIGÊNCIA</span><span class="meta-value">CORE / 01</span></div>
             <div class="coordinate-readout"><span id="core-coordinates">PROJEÇÃO TRIDIMENSIONAL</span><span aria-hidden="true">●</span></div>
           </div>
+          <nav class="environment-nav" aria-label="Ambientes holográficos">
+            <div class="environment-tabs" role="group" aria-label="Selecionar ambiente">
+              <button class="environment-tab" type="button" data-environment-target="command" aria-pressed="true">COMANDO</button>
+              <button class="environment-tab" type="button" data-environment-target="weather" aria-pressed="false">METEOROLOGIA</button>
+              <button class="environment-tab" type="button" data-environment-target="intelligence" aria-pressed="false">INTELIGÊNCIA</button>
+              <button class="environment-tab" type="button" data-environment-target="system" aria-pressed="false">SISTEMA</button>
+              <button class="environment-tab" type="button" data-environment-target="navigation" aria-pressed="false">NAVEGAÇÃO</button>
+            </div>
+            <button class="notifications-toggle" id="notifications-toggle" type="button" aria-controls="notifications-panel" aria-expanded="false">
+              <span>NOTIFICAÇÕES</span><span class="notification-count" id="notification-toggle-count">01</span>
+            </button>
+          </nav>
           <div class="core-wrap">
             <div class="core-grid" aria-hidden="true"></div>
             <div class="core-vignette" aria-hidden="true"></div>
-            <canvas id="core-canvas" aria-label="Núcleo holográfico tridimensional animado"></canvas>
-            <div class="core-center-label" aria-hidden="true">
-              <span class="core-center-overline">PERSONAL AI</span>
-              <span class="core-center-name">J.A.R.V.I.S.</span>
-              <span class="core-center-sub">NEURAL INTERFACE</span>
-            </div>
             <div class="core-readout readout-top"><span>ESTADO / VISUAL</span><strong id="energy-readout">NOMINAL</strong></div>
             <div class="core-readout readout-bottom"><span>MALHA VETORIAL</span><strong>ATIVA</strong></div>
             <div class="core-tick tick-left" aria-hidden="true"></div>
             <div class="core-tick tick-right" aria-hidden="true"></div>
-            <div class="core-controls" role="group" aria-label="Controlos de zoom e posição do núcleo">
+            <div class="core-controls" role="group" aria-label="Controlos de zoom do núcleo">
               <button type="button" data-core-action="zoom-in" aria-label="Aumentar zoom do núcleo" title="Aumentar zoom">+</button>
               <button type="button" data-core-action="zoom-out" aria-label="Diminuir zoom do núcleo" title="Diminuir zoom">−</button>
-              <button type="button" data-core-action="pan-left" aria-label="Mover núcleo para a esquerda" title="Mover para a esquerda">←</button>
-              <button type="button" data-core-action="pan-right" aria-label="Mover núcleo para a direita" title="Mover para a direita">→</button>
-              <button type="button" data-core-action="reset" aria-label="Repor zoom e posição do núcleo" title="Repor vista">↺</button>
+              <button type="button" data-core-action="reset" aria-label="Repor zoom do núcleo" title="Repor zoom">↺</button>
             </div>
             <button type="button" class="presentation-speak-button" id="presentation-speak" aria-label="Ouvir o resumo da apresentação" disabled>OUVIR RESUMO</button>
-            <span class="core-gesture-hint">RODA: ZOOM · ARRASTAR: MOVER</span>
+            <span class="core-gesture-hint">RODA: ZOOM</span>
             <span class="fullscreen-hint" aria-hidden="true">F / ESC</span>
           </div>
           <div class="core-state-row">
@@ -215,30 +226,6 @@
             </div>
             <div class="waveform" id="waveform" aria-hidden="true"></div>
             <div class="telemetry-bottom"><span>FLUXO NEURAL — INDICADOR VISUAL</span><span id="telemetry-level">NOMINAL</span></div>
-          </section>
-
-          <section class="command-dock" aria-label="Barra de conversa e comandos">
-            <div class="voice-status" id="voice-status-label"><span class="voice-led"></span><span id="voice-status-text">A INICIAR VOZ</span></div>
-            <button class="mic-button" id="microphone-button" type="button" aria-label="Iniciar reconhecimento de voz" aria-pressed="false" title="Falar um comando">
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3h8v11H8zM5 11v1a7 7 0 0 0 14 0v-1M12 19v2m-4 0h8"/></svg>
-            </button>
-            <label class="sr-only" for="ai-mode">Modo de processamento</label>
-            <select class="ai-mode-select" id="ai-mode" title="Modo de processamento">
-              <option value="turbo">TURBO</option>
-              <option value="full-intelligence">FULL</option>
-            </select>
-            <form class="command-form" id="command-form">
-              <label class="sr-only" for="command-input">Digite um comando</label>
-              <span class="command-prefix" aria-hidden="true">&gt;</span>
-              <input id="command-input" name="message" maxlength="4000" autocomplete="off" placeholder="DIGITE UM COMANDO..." required />
-              <span class="input-hint">ENTER ↵</span>
-              <button class="send-button" id="send-button" type="submit" aria-label="Enviar comando" title="Enviar comando">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12 20 4l-5 16-3-7-8-1Z"/><path d="m12 13 8-9"/></svg>
-              </button>
-            </form>
-            <button class="voice-stop-button" id="voice-stop-button" type="button" disabled>
-              PARAR ÁUDIO
-            </button>
           </section>
 
           <section class="conversation-panel" aria-label="Histórico de conversa">
@@ -262,7 +249,7 @@
             <div class="data-line"><span>IDIOMA</span><strong>PT-BR</strong></div>
           </section>
 
-          <section class="hud-panel intelligence-panel" aria-labelledby="intelligence-heading">
+          <section class="hud-panel intelligence-panel" aria-labelledby="intelligence-heading" hidden>
             <div class="panel-heading">
               <span class="section-index">05</span>
               <h2 id="intelligence-heading">INTELIGÊNCIA ARTIFICIAL</h2>
@@ -272,7 +259,7 @@
             <p class="micro-copy" id="provider-note">Configuração indica disponibilidade local, não conexão confirmada.</p>
           </section>
 
-          <section class="hud-panel notifications-panel" aria-labelledby="notifications-heading">
+          <section class="hud-panel notifications-panel" id="notifications-panel" aria-labelledby="notifications-heading" hidden>
             <div class="panel-heading">
               <span class="section-index">06</span>
               <h2 id="notifications-heading">NOTIFICAÇÕES</h2>
@@ -283,7 +270,7 @@
             </div>
           </section>
 
-          <section class="hud-panel diagnostics-panel" aria-labelledby="diagnostics-heading">
+          <section class="hud-panel diagnostics-panel" aria-labelledby="diagnostics-heading" hidden>
             <div class="panel-heading">
               <span class="section-index">07</span>
               <h2 id="diagnostics-heading">DIAGNÓSTICO</h2>
@@ -294,7 +281,7 @@
             <div class="diagnostic-line"><span>CONTEXTO</span><span class="diagnostic-value"><i class="diagnostic-led ok"></i> VOLÁTIL</span></div>
           </section>
 
-          <section class="hud-panel task-manager-panel" aria-labelledby="tasks-heading">
+          <section class="hud-panel task-manager-panel" aria-labelledby="tasks-heading" hidden>
             <div class="panel-heading">
               <span class="section-index">08</span>
               <h2 id="tasks-heading">GESTOR DE TAREFAS</h2>
@@ -331,9 +318,43 @@
               </div>
             </div>
           </section>
+
+          <section class="hud-panel navigation-panel" aria-labelledby="navigation-heading" hidden>
+            <div class="panel-heading">
+              <span class="section-index">NAV</span>
+              <h2 id="navigation-heading">NAVEGAÇÃO</h2>
+              <span class="panel-live">VISUAL</span>
+            </div>
+            <p class="navigation-unavailable">INTEGRAÇÃO DE MAPAS NÃO CONFIGURADA</p>
+            <p class="micro-copy">Nenhum mapa, rota ou dado geográfico está ligado a esta sessão.</p>
+          </section>
         </aside>
 
       </main>
+
+      <section class="command-dock" aria-label="Barra de conversa e comandos">
+        <div class="voice-status" id="voice-status-label"><span class="voice-led"></span><span id="voice-status-text">A INICIAR VOZ</span></div>
+        <button class="mic-button" id="microphone-button" type="button" aria-label="Iniciar reconhecimento de voz" aria-pressed="false" title="Falar um comando">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3h8v11H8zM5 11v1a7 7 0 0 0 14 0v-1M12 19v2m-4 0h8"/></svg>
+        </button>
+        <label class="sr-only" for="ai-mode">Modo de processamento</label>
+        <select class="ai-mode-select" id="ai-mode" title="Modo de processamento">
+          <option value="turbo">TURBO</option>
+          <option value="full-intelligence">FULL</option>
+        </select>
+        <form class="command-form" id="command-form">
+          <label class="sr-only" for="command-input">Digite um comando</label>
+          <span class="command-prefix" aria-hidden="true">&gt;</span>
+          <input id="command-input" name="message" maxlength="4000" autocomplete="off" placeholder="DIGITE UM COMANDO..." required />
+          <span class="input-hint">ENTER ↵</span>
+          <button class="send-button" id="send-button" type="submit" aria-label="Enviar comando" title="Enviar comando">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12 20 4l-5 16-3-7-8-1Z"/><path d="m12 13 8-9"/></svg>
+          </button>
+        </form>
+        <button class="voice-stop-button" id="voice-stop-button" type="button" disabled>
+          PARAR ÁUDIO
+        </button>
+      </section>
 
       <div class="privacy-modal" id="privacy-modal" hidden>
         <button class="modal-backdrop" type="button" data-close-privacy aria-label="Fechar informações de privacidade"></button>

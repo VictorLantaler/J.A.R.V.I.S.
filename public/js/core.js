@@ -3,7 +3,7 @@ import * as THREE from "/vendor/three/build/three.module.js";
 const CORE_STATES = new Set(["standby", "listening", "processing", "speaking", "error"]);
 const CORE_SCENE_RADIUS = 5.5;
 const CORE_FRAME_MARGIN = 0.9;
-const CORE_BASE_SCALE = 1.2;
+const CORE_BASE_SCALE = 1.05;
 const CORE_ZOOM_LIMITS = { min: 0.62, max: 1.65 };
 
 function makeParticleField(count = 1250) {
@@ -44,11 +44,20 @@ function makeOrbitalParticles(count = 56) {
     radius: 0.94 + ((index * 7) % 13) / 12 * 0.8,
     inclination: ((index % 9) - 4) * 0.13,
     phase: index * 1.71,
-    speed: (0.22 + (index % 7) * 0.035) * (index % 2 ? 1 : -1),
   }));
+  parameters.forEach((particle, index) => {
+    const x = Math.cos(particle.angle) * particle.radius;
+    const y = Math.sin(particle.angle) * particle.radius * 0.72;
+    const z = Math.sin(particle.angle * 0.6 + particle.phase) * 0.19;
+    const cosine = Math.cos(particle.inclination);
+    const sine = Math.sin(particle.inclination);
+    positions[index * 3] = x;
+    positions[index * 3 + 1] = y * cosine - z * sine;
+    positions[index * 3 + 2] = y * sine + z * cosine;
+  });
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute("position", new THREE.BufferAttribute(positions, 3));
-  const points = new THREE.Points(
+  return new THREE.Points(
     geometry,
     new THREE.PointsMaterial({
       color: 0xffd995,
@@ -59,27 +68,6 @@ function makeOrbitalParticles(count = 56) {
       sizeAttenuation: true,
     }),
   );
-  return {
-    points,
-    update(elapsed, multiplier) {
-      const position = geometry.attributes.position;
-      parameters.forEach((particle, index) => {
-        const angle = particle.angle + elapsed * particle.speed * multiplier;
-        const x = Math.cos(angle) * particle.radius;
-        const y = Math.sin(angle) * particle.radius * 0.72;
-        const z = Math.sin(angle * 0.6 + particle.phase) * 0.19;
-        const cosine = Math.cos(particle.inclination);
-        const sine = Math.sin(particle.inclination);
-        position.setXYZ(
-          index,
-          x,
-          y * cosine - z * sine,
-          y * sine + z * cosine,
-        );
-      });
-      position.needsUpdate = true;
-    },
-  };
 }
 
 export function createHolographicCore(canvas) {
@@ -94,10 +82,13 @@ export function createHolographicCore(canvas) {
 
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(36, 1, 0.1, 40);
-  camera.position.set(0, 1.8, 14);
+  camera.position.set(0, 0, 14);
 
+  const nucleusGroup = new THREE.Group();
+  scene.add(nucleusGroup);
   const core = new THREE.Group();
-  scene.add(core);
+  nucleusGroup.add(core);
+  core.scale.setScalar(CORE_BASE_SCALE);
 
   const coreSphere = new THREE.Mesh(
     new THREE.IcosahedronGeometry(0.5, 1),
@@ -129,16 +120,7 @@ export function createHolographicCore(canvas) {
     ring.add(line);
     ring.rotation.set(config.x, config.y, index * 0.36);
     core.add(ring);
-    rings.push({
-      group: ring,
-      speed: config.speed,
-      baseX: config.x,
-      baseY: config.y,
-      phase: index * 1.37,
-      orbitSpeed: 0.11 + index * 0.017,
-      orbitX: 0.035 + index * 0.009,
-      orbitY: 0.018 + index * 0.006,
-    });
+    rings.push({ group: ring, speed: config.speed });
   });
 
   const orbitMarkers = new THREE.Group();
@@ -207,10 +189,9 @@ export function createHolographicCore(canvas) {
       sizeAttenuation: true,
     }),
   );
-  scene.add(particles);
+  nucleusGroup.add(particles);
   const orbitalParticles = makeOrbitalParticles();
-  orbitalParticles.update(0, 0.72);
-  core.add(orbitalParticles.points);
+  core.add(orbitalParticles);
 
   const energyRings = [];
   for (let index = 0; index < 3; index += 1) {
@@ -232,110 +213,25 @@ export function createHolographicCore(canvas) {
   let state = "standby";
   let needsRender = true;
   let zoomScale = 1;
-  let pointerX = 0;
-  let pointerY = 0;
-  let pointerTargetX = 0;
-  let pointerTargetY = 0;
-  let panX = 0;
-  let panY = 0;
-  let panTargetX = 0;
-  let panTargetY = 0;
-  let draggingPointerId = null;
-  let lastPointerX = 0;
-  let lastPointerY = 0;
-  let coreRotationY = 0;
-  let baseCameraDistance = 14;
   const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const pointerArea = canvas.parentElement;
-  const centerLabel = pointerArea.querySelector(".core-center-label");
+  const appShell = canvas.closest(".app-shell");
+  const pointerArea = appShell.querySelector(".core-wrap");
+  const centerLabel = appShell.querySelector(".core-center-label");
   const centerLabelPosition = new THREE.Vector3();
-  const handlePointerMove = (event) => {
-    if (event.pointerId === draggingPointerId) {
-      const bounds = pointerArea.getBoundingClientRect();
-      const worldPerPixel =
-        (2 * baseCameraDistance * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)))
-        / Math.max(bounds.height, 1)
-        / zoomScale;
-      panTargetX = THREE.MathUtils.clamp(
-        panTargetX - (event.clientX - lastPointerX) * worldPerPixel,
-        -CORE_SCENE_RADIUS * 0.55,
-        CORE_SCENE_RADIUS * 0.55,
-      );
-      panTargetY = THREE.MathUtils.clamp(
-        panTargetY - (event.clientY - lastPointerY) * worldPerPixel,
-        -CORE_SCENE_RADIUS * 0.55,
-        CORE_SCENE_RADIUS * 0.55,
-      );
-      lastPointerX = event.clientX;
-      lastPointerY = event.clientY;
-      needsRender = true;
-      return;
-    }
-    if (event.pointerType !== "mouse" || reducedMotion) return;
-    const bounds = pointerArea.getBoundingClientRect();
-    pointerTargetX = THREE.MathUtils.clamp(((event.clientX - bounds.left) / bounds.width) * 2 - 1, -1, 1);
-    pointerTargetY = THREE.MathUtils.clamp(((event.clientY - bounds.top) / bounds.height) * 2 - 1, -1, 1);
-  };
-  const resetPointer = (event) => {
-    if (draggingPointerId === event.pointerId) {
-      draggingPointerId = null;
-      pointerArea.classList.remove("is-panning");
-    }
-    if (event.pointerType === "mouse") {
-      pointerTargetX = 0;
-      pointerTargetY = 0;
-    }
-  };
-  const handlePointerLeave = (event) => {
-    if (event.pointerType === "mouse" && draggingPointerId === null) {
-      pointerTargetX = 0;
-      pointerTargetY = 0;
-    }
-  };
-  const handlePointerDown = (event) => {
-    if (!event.isPrimary || (event.pointerType === "mouse" && event.button !== 0)) return;
-    if (event.target.closest(".core-controls")) return;
-    draggingPointerId = event.pointerId;
-    lastPointerX = event.clientX;
-    lastPointerY = event.clientY;
-    pointerTargetX = 0;
-    pointerTargetY = 0;
-    pointerArea.classList.add("is-panning");
-    pointerArea.setPointerCapture(event.pointerId);
-  };
   const handleWheel = (event) => {
     event.preventDefault();
     zoomBy(Math.exp(-event.deltaY * 0.0012));
   };
   const setZoom = (nextScale) => {
     zoomScale = THREE.MathUtils.clamp(nextScale, CORE_ZOOM_LIMITS.min, CORE_ZOOM_LIMITS.max);
+    nucleusGroup.scale.setScalar(zoomScale);
     needsRender = true;
     if (reducedMotion && !document.hidden) renderReducedMotionFrame();
   };
   const zoomBy = (factor) => setZoom(zoomScale * factor);
-  const panBy = (horizontal, vertical) => {
-    const step = CORE_SCENE_RADIUS * 0.12;
-    panTargetX = THREE.MathUtils.clamp(
-      panTargetX - horizontal * step,
-      -CORE_SCENE_RADIUS * 0.55,
-      CORE_SCENE_RADIUS * 0.55,
-    );
-    panTargetY = THREE.MathUtils.clamp(
-      panTargetY - vertical * step,
-      -CORE_SCENE_RADIUS * 0.55,
-      CORE_SCENE_RADIUS * 0.55,
-    );
-    needsRender = true;
-    if (reducedMotion && !document.hidden) renderReducedMotionFrame();
-  };
   const resetView = () => {
     zoomScale = 1;
-    panTargetX = 0;
-    panTargetY = 0;
-    if (reducedMotion) {
-      panX = 0;
-      panY = 0;
-    }
+    nucleusGroup.scale.setScalar(zoomScale);
     needsRender = true;
     if (reducedMotion && !document.hidden) renderReducedMotionFrame();
   };
@@ -345,16 +241,9 @@ export function createHolographicCore(canvas) {
     const action = button.dataset.coreAction;
     if (action === "zoom-in") zoomBy(1.15);
     else if (action === "zoom-out") zoomBy(1 / 1.15);
-    else if (action === "pan-left") panBy(-1, 0);
-    else if (action === "pan-right") panBy(1, 0);
     else if (action === "reset") resetView();
     if (reducedMotion && !document.hidden) renderReducedMotionFrame();
   };
-  pointerArea.addEventListener("pointermove", handlePointerMove);
-  pointerArea.addEventListener("pointerleave", handlePointerLeave);
-  pointerArea.addEventListener("pointerdown", handlePointerDown);
-  pointerArea.addEventListener("pointerup", resetPointer);
-  pointerArea.addEventListener("pointercancel", resetPointer);
   pointerArea.addEventListener("wheel", handleWheel, { passive: false });
   pointerArea.addEventListener("click", handleCoreControl);
   const updateCamera = (width, height) => {
@@ -363,9 +252,8 @@ export function createHolographicCore(canvas) {
     const distance =
       CORE_SCENE_RADIUS /
       (CORE_FRAME_MARGIN * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * Math.min(aspect, 1));
-    baseCameraDistance = distance;
-    camera.position.set(panX, 1.8 + panY, distance / zoomScale);
-    camera.lookAt(panX, panY, 0);
+    camera.position.set(0, 0, distance);
+    camera.lookAt(0, 0, 0);
     rings.forEach((ring) => {
       if (ring.responsive) ring.group.scale.x = Math.max(1, Math.min(aspect, 2.8));
     });
@@ -374,14 +262,12 @@ export function createHolographicCore(canvas) {
   const updateCenterLabelPosition = () => {
     camera.updateMatrixWorld();
     core.getWorldPosition(centerLabelPosition).project(camera);
-    const bounds = pointerArea.getBoundingClientRect();
-    centerLabel.style.setProperty("--core-label-offset-x", `${centerLabelPosition.x * bounds.width / 2}px`);
-    centerLabel.style.setProperty("--core-label-offset-y", `${-centerLabelPosition.y * bounds.height / 2}px`);
+    centerLabel.style.setProperty("--core-label-offset-x", `${centerLabelPosition.x * window.innerWidth / 2}px`);
+    centerLabel.style.setProperty("--core-label-offset-y", `${-centerLabelPosition.y * window.innerHeight / 2}px`);
   };
   const resizeRenderer = () => {
-    const bounds = pointerArea.getBoundingClientRect();
-    const width = Math.max(bounds.width, 1);
-    const height = Math.max(bounds.height, 1);
+    const width = Math.max(window.innerWidth, 1);
+    const height = Math.max(window.innerHeight, 1);
     const pixelRatio = Math.min(window.devicePixelRatio || 1, 1.6);
     if (renderer.getPixelRatio() !== pixelRatio) renderer.setPixelRatio(pixelRatio);
     renderer.setSize(width, height, false);
@@ -389,7 +275,6 @@ export function createHolographicCore(canvas) {
     updateCenterLabelPosition();
     needsRender = true;
   };
-  const resizeObserver = new ResizeObserver(resizeRenderer);
   let resolutionQuery;
   const watchPixelRatio = () => {
     resolutionQuery?.removeEventListener("change", handleResolutionChange);
@@ -404,15 +289,11 @@ export function createHolographicCore(canvas) {
 
   window.addEventListener("resize", handleWindowResize, { passive: true });
   watchPixelRatio();
-  resizeObserver.observe(canvas.parentElement);
   resizeRenderer();
 
   const clock = new THREE.Clock();
   const renderReducedMotionFrame = () => {
     if (!needsRender) return;
-    camera.position.set(panX, 1.8 + panY, baseCameraDistance / zoomScale);
-    camera.lookAt(panX, panY, 0);
-    core.scale.setScalar(CORE_BASE_SCALE);
     energyRings.forEach((ring) => {
       ring.scale.setScalar(0.85);
       ring.material.opacity = state === "speaking" ? 0.22 : state === "listening" ? 0.12 : 0;
@@ -425,53 +306,29 @@ export function createHolographicCore(canvas) {
     if (document.hidden) return;
     const delta = Math.min(clock.getDelta(), 0.04);
     const elapsed = clock.elapsedTime;
-    const pointerEase = 1 - Math.exp(-delta * 4.5);
-    pointerX += (pointerTargetX - pointerX) * pointerEase;
-    pointerY += (pointerTargetY - pointerY) * pointerEase;
-    const panEase = 1 - Math.exp(-delta * 7);
-    panX += (panTargetX - panX) * panEase;
-    panY += (panTargetY - panY) * panEase;
     if (reducedMotion) {
-      if (Math.abs(panTargetX - panX) > 0.001 || Math.abs(panTargetY - panY) > 0.001) {
-        needsRender = true;
-      }
       renderReducedMotionFrame();
       return;
     }
     const active = state !== "standby" && state !== "error";
     const multiplier = state === "processing" ? 2.6 : state === "listening" ? 1.7 : state === "speaking" ? 1.35 : 1;
-    camera.position.x = panX + pointerX * 0.11 + Math.sin(elapsed * 0.2) * 0.065;
-    camera.position.y = 1.8 + panY + pointerY * 0.045 + Math.sin(elapsed * 0.17) * 0.035;
-    camera.position.z = (baseCameraDistance / zoomScale) * (1 + Math.sin(elapsed * 0.31) * 0.012);
-    camera.lookAt(panX, panY, 0);
-    rings.forEach(({ group, speed, baseX, baseY, phase, orbitSpeed, orbitX, orbitY }, index) => {
-      const speedVariation = 1 + Math.sin(elapsed * (0.31 + index * 0.025) + phase) * 0.08;
-      const ringMultiplier = multiplier * speedVariation;
-      group.rotation.z += delta * speed * ringMultiplier;
-      group.rotation.x = baseX + Math.sin(elapsed * (0.16 + index * 0.012) + phase) * 0.025 * multiplier + pointerY * (0.025 + index * 0.004);
-      group.rotation.y = baseY + Math.cos(elapsed * (0.14 + index * 0.01) + phase) * 0.02 * multiplier + pointerX * (0.025 + index * 0.004);
-      group.position.x = Math.cos(elapsed * orbitSpeed + phase) * orbitX;
-      group.position.y = Math.sin(elapsed * orbitSpeed + phase) * orbitY;
+    rings.forEach(({ group, speed }) => {
+      group.rotation.z += delta * speed * multiplier;
     });
-    coreRotationY += delta * (state === "processing" ? 0.16 : 0.045);
-    core.rotation.y = coreRotationY + pointerX * 0.12;
-    core.rotation.x = Math.sin(elapsed * 0.27) * 0.075 + pointerY * 0.09;
-    const pulse = 1 + Math.sin(elapsed * (active ? 3.4 : 1.15)) * (active ? 0.035 : 0.012);
-    core.scale.setScalar(CORE_BASE_SCALE * pulse);
+    coreSphere.rotation.y += delta * (state === "processing" ? 0.16 : 0.045);
+    coreSphere.rotation.x = Math.sin(elapsed * 0.27) * 0.075;
+    platform.rotation.y += delta * 0.018;
     particles.rotation.y += delta * (state === "processing" ? 0.12 : 0.027);
     particles.rotation.x = Math.sin(elapsed * 0.11) * 0.08;
-    particles.position.x = pointerX * 0.11;
-    particles.position.y = -pointerY * 0.08;
-    orbitalParticles.points.position.x = pointerX * 0.045;
-    orbitalParticles.points.position.y = -pointerY * 0.04;
-    orbitalParticles.update(elapsed, state === "processing" ? 1.9 : active ? 1.25 : 0.72);
+    orbitalParticles.rotation.y += delta * (state === "processing" ? 0.1 : active ? 0.06 : 0.025);
 
     energyRings.forEach((ring, index) => {
       if (state === "speaking" || state === "listening") {
         const cycle = (elapsed * (state === "speaking" ? 0.9 : 0.55) + index / 3) % 1;
-        ring.scale.setScalar(0.5 + cycle * 1.8);
+        ring.scale.setScalar(0.85);
         ring.material.opacity = Math.sin(cycle * Math.PI) * (state === "speaking" ? 0.42 : 0.2);
       } else {
+        ring.scale.setScalar(0.85);
         ring.material.opacity = 0;
       }
     });
@@ -493,6 +350,11 @@ export function createHolographicCore(canvas) {
   document.addEventListener("visibilitychange", handleVisibilityChange);
 
   return {
+    setVisible(visible) {
+      nucleusGroup.visible = visible;
+      needsRender = true;
+      if (reducedMotion && !document.hidden) renderReducedMotionFrame();
+    },
     setState(nextState) {
       const next = CORE_STATES.has(nextState) ? nextState : "standby";
       if (state === next) return;
@@ -502,17 +364,10 @@ export function createHolographicCore(canvas) {
     },
     destroy() {
       renderer.setAnimationLoop(null);
-      resizeObserver.disconnect();
       window.removeEventListener("resize", handleWindowResize);
       resolutionQuery?.removeEventListener("change", handleResolutionChange);
-      pointerArea.removeEventListener("pointermove", handlePointerMove);
-      pointerArea.removeEventListener("pointerleave", handlePointerLeave);
-      pointerArea.removeEventListener("pointerdown", handlePointerDown);
-      pointerArea.removeEventListener("pointerup", resetPointer);
-      pointerArea.removeEventListener("pointercancel", resetPointer);
       pointerArea.removeEventListener("wheel", handleWheel);
       pointerArea.removeEventListener("click", handleCoreControl);
-      pointerArea.classList.remove("is-panning");
       document.removeEventListener("visibilitychange", handleVisibilityChange);
       scene.traverse((object) => {
         object.geometry?.dispose();
@@ -523,7 +378,240 @@ export function createHolographicCore(canvas) {
     },
     setZoom,
     zoomBy,
-    panBy,
     resetView,
+  };
+}
+
+export function createAmbientHologram(canvas) {
+  const renderer = new THREE.WebGLRenderer({
+    canvas,
+    alpha: true,
+    antialias: false,
+    powerPreference: "low-power",
+  });
+  renderer.setClearColor(0x000000, 0);
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.15));
+
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 40);
+  camera.position.set(0, 0, 9.5);
+
+  const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  let needsRender = true;
+  const earthTexture = new THREE.TextureLoader().load(
+    "/assets/earth_texture.jpg",
+    () => {
+      needsRender = true;
+      if (reducedMotion && !document.hidden) renderer.render(scene, camera);
+    },
+    undefined,
+    (error) => console.error("Failed to load local Earth texture", error),
+  );
+  earthTexture.colorSpace = THREE.SRGBColorSpace;
+
+  const globe = new THREE.Group();
+  scene.add(globe);
+  const earthMesh = new THREE.Mesh(
+    new THREE.SphereGeometry(2.2, 64, 48),
+    new THREE.MeshBasicMaterial({
+      map: earthTexture,
+      color: 0xffffff,
+    }),
+  );
+  globe.add(earthMesh);
+
+  const orbitGroups = [];
+  [
+    { radius: 2.8, yScale: 0.48, x: 0.8, z: 0.15, opacity: 0.14 },
+    { radius: 3.2, yScale: 0.34, x: -0.55, z: 0.8, opacity: 0.09 },
+  ].forEach(({ radius, yScale, x, z, opacity }) => {
+    const orbit = new THREE.Group();
+    orbit.add(new THREE.LineLoop(
+      makeOrbitPoints(radius, 144, yScale),
+      new THREE.LineBasicMaterial({
+        color: 0xffbf00,
+        transparent: true,
+        opacity,
+      }),
+    ));
+    orbit.rotation.set(x, 0.2, z);
+    globe.add(orbit);
+    orbitGroups.push(orbit);
+  });
+
+  const atmosphere = new THREE.Mesh(
+    new THREE.SphereGeometry(2.38, 48, 32),
+    new THREE.MeshBasicMaterial({
+      color: 0xffbf00,
+      transparent: true,
+      opacity: 0.2,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    }),
+  );
+  atmosphere.renderOrder = 1;
+  globe.add(atmosphere);
+
+  const weatherField = new THREE.Group();
+  [2.55, 2.7, 2.85].forEach((radius, index) => {
+    const band = new THREE.Mesh(
+      new THREE.TorusGeometry(radius, 0.006, 4, 128),
+      new THREE.MeshBasicMaterial({
+        color: index === 1 ? 0xffd45c : 0xffbf00,
+        transparent: true,
+        opacity: 0.14 - index * 0.025,
+      }),
+    );
+    band.rotation.set(Math.PI / 2 + index * 0.18, index * 0.35, 0);
+    weatherField.add(band);
+  });
+  globe.add(weatherField);
+
+  const networkField = new THREE.Group();
+  for (let index = 0; index < 14; index += 1) {
+    const start = new THREE.Vector3().randomDirection().multiplyScalar(2.25);
+    const end = new THREE.Vector3().randomDirection().multiplyScalar(2.25);
+    const midpoint = start.clone().add(end).multiplyScalar(0.5).normalize().multiplyScalar(2.9);
+    const curve = new THREE.QuadraticBezierCurve3(start, midpoint, end);
+    networkField.add(new THREE.Line(
+      new THREE.BufferGeometry().setFromPoints(curve.getPoints(24)),
+      new THREE.LineBasicMaterial({
+        color: 0xffbf00,
+        transparent: true,
+        opacity: 0.17,
+      }),
+    ));
+    const node = new THREE.Mesh(
+      new THREE.IcosahedronGeometry(0.035, 0),
+      new THREE.MeshBasicMaterial({
+        color: 0xffd45c,
+        transparent: true,
+        opacity: 0.62,
+      }),
+    );
+    node.position.copy(start);
+    networkField.add(node);
+  }
+  globe.add(networkField);
+
+  const systemField = new THREE.Group();
+  [2.45, 2.8, 3.15].forEach((radius, index) => {
+    const ring = new THREE.LineLoop(
+      makeOrbitPoints(radius, 128, 0.72),
+      new THREE.LineBasicMaterial({
+        color: 0xffbf00,
+        transparent: true,
+        opacity: 0.11,
+      }),
+    );
+    ring.rotation.set(index * 0.4, index * 0.6, index * 0.2);
+    systemField.add(ring);
+  });
+  globe.add(systemField);
+
+  const particles = new THREE.Points(
+    makeParticleField(420),
+    new THREE.PointsMaterial({
+      size: 0.014,
+      vertexColors: true,
+      transparent: true,
+      opacity: 0.46,
+      sizeAttenuation: true,
+    }),
+  );
+  globe.add(particles);
+
+  const profiles = {
+    command: { shell: true, weather: false, network: false, system: false, orbits: true, scale: 1, speed: 0.035 },
+    weather: { shell: true, weather: true, network: false, system: false, orbits: false, scale: 1.14, speed: 0.055 },
+    intelligence: { shell: true, weather: false, network: true, system: false, orbits: false, scale: 0.88, speed: 0.09 },
+    system: { shell: false, weather: false, network: false, system: true, orbits: false, scale: 1, speed: 0.025 },
+    navigation: { shell: true, weather: false, network: true, system: false, orbits: true, scale: 0.62, speed: 0.045 },
+  };
+  weatherField.visible = false;
+  networkField.visible = false;
+  systemField.visible = false;
+  atmosphere.visible = false;
+  orbitGroups.forEach((orbit) => {
+    orbit.visible = false;
+  });
+  let environment = "";
+  let rotationSpeed = profiles.command.speed;
+  let targetRotationSpeed = rotationSpeed;
+  let scale = profiles.command.scale;
+  let targetScale = scale;
+  let targetPositionY = 0;
+  let lastFrameTime = 0;
+  const clock = new THREE.Clock();
+
+  const resize = () => {
+    const width = Math.max(window.innerWidth, 1);
+    const height = Math.max(window.innerHeight, 1);
+    renderer.setSize(width, height, false);
+    camera.aspect = width / height;
+    camera.updateProjectionMatrix();
+    needsRender = true;
+    if (reducedMotion && !document.hidden) renderer.render(scene, camera);
+  };
+  window.addEventListener("resize", resize, { passive: true });
+  resize();
+
+  renderer.setAnimationLoop((time) => {
+    if (document.hidden || (reducedMotion && !needsRender)) return;
+    if (!reducedMotion && time - lastFrameTime < 33) return;
+    lastFrameTime = time;
+    const delta = Math.min(clock.getDelta(), 0.04);
+    const ease = 1 - Math.exp(-delta * 2.4);
+    rotationSpeed += (targetRotationSpeed - rotationSpeed) * ease;
+    scale += (targetScale - scale) * ease;
+    globe.scale.setScalar(scale);
+    globe.position.y += (targetPositionY - globe.position.y) * ease;
+    earthMesh.rotation.y += delta * rotationSpeed;
+    renderer.render(scene, camera);
+    needsRender = false;
+  });
+
+  const handleVisibilityChange = () => {
+    needsRender = true;
+    if (!document.hidden && reducedMotion) renderer.render(scene, camera);
+  };
+  document.addEventListener("visibilitychange", handleVisibilityChange);
+
+  return {
+    setEnvironment(nextEnvironment) {
+      const next = profiles[nextEnvironment] ? nextEnvironment : "command";
+      if (next === environment) return;
+      environment = next;
+      const profile = profiles[next];
+      earthMesh.visible = profile.shell;
+      atmosphere.visible = profile.weather || next === "navigation";
+      weatherField.visible = profile.weather;
+      networkField.visible = profile.network;
+      systemField.visible = profile.system;
+      orbitGroups.forEach((orbit) => {
+        orbit.visible = profile.orbits;
+      });
+      targetScale = profile.scale;
+      targetRotationSpeed = profile.speed;
+      targetPositionY = next === "navigation" ? 0.6 : 0;
+      needsRender = true;
+      if (reducedMotion && !document.hidden) renderer.render(scene, camera);
+    },
+    setVisible(visible) {
+      globe.visible = visible;
+      needsRender = true;
+      if (reducedMotion && !document.hidden) renderer.render(scene, camera);
+    },
+    destroy() {
+      renderer.setAnimationLoop(null);
+      window.removeEventListener("resize", resize);
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+      scene.traverse((object) => {
+        object.geometry?.dispose();
+        if (Array.isArray(object.material)) object.material.forEach((material) => material.dispose());
+        else object.material?.dispose();
+      });
+      renderer.dispose();
+    },
   };
 }

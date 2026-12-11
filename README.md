@@ -73,7 +73,7 @@ Os modelos podem ser personalizados no `.env` com `GEMINI_MODEL`, `DEEPSEEK_MODE
 
 O backend FastAPI oferece encaminhamento `auto` (round-robin com fallback) e seleção explícita por `provider`: `gemini`, `deepseek`, `openai` ou `ollama`. As respostas informam o provedor utilizado, o modelo devolvido pelo serviço quando disponível e a latência observada.
 
-**Nota arquitetural:** `npm start` continua iniciando Express, com router JavaScript próprio; FastAPI é iniciado separadamente com `npm run start:fastapi`. Ambos suportam os mesmos quatro provedores, mas são implementações independentes e podem divergir. Os testes pytest abaixo exercitam o router Python/FastAPI; `npm test` continua cobrindo o Express.
+**Nota arquitetural:** `npm start` inicia o supervisor local, que inicia o FastAPI em `127.0.0.1:8010` e o Express; ambos continuam como serviços separados. Se `JARVIS_FASTAPI_URL` apontar para outro endereço, o supervisor usa esse FastAPI externo em vez de iniciar outro processo. `npm run start:fastapi` continua disponível para iniciar o Python manualmente. Os routers Express e FastAPI são implementações independentes e podem divergir. Os testes pytest exercitam o router Python/FastAPI; `npm test` cobre o Express.
 
 Instale as dependências de teste no ambiente virtual:
 
@@ -156,7 +156,7 @@ Documentação da arquitetura:
 - [Segurança](docs/security.md)
 - [Metodologia](docs/development.md)
 
-Para integrar opcionalmente o Express ao FastAPI sem alterar o HUD, defina `JARVIS_FASTAPI_URL=http://127.0.0.1:8010` no ambiente. Sem esta variável, o Express continuará usando o backend atual em memória.
+O Express encaminha a gestão de tarefas para o FastAPI. Com `npm start`, o serviço FastAPI local é iniciado automaticamente quando `JARVIS_FASTAPI_URL` está vazio; define-se a variável para usar um serviço externo. Se o Python não iniciar, a UI apresenta o erro real e reduz as tentativas automáticas, sem criar dados fictícios.
 
 As conversas são persistidas em `data/jarvis.sqlite3` e os áudios temporários em `data/audio/`. Esses diretórios são ignorados pelo Git.
 
