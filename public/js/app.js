@@ -233,7 +233,7 @@ function switchEnvironment(nextEnvironment, { animate = true } = {}) {
     transitionSceneCanvas(
       document.querySelector("#core-canvas"),
       (visible) => holographicCore.setVisible(visible),
-      nextEnvironment !== "navigation",
+      nextEnvironment !== "navigation" && nextEnvironment !== "weather",
       1,
       { animate, reducedMotion },
     );
@@ -243,7 +243,7 @@ function switchEnvironment(nextEnvironment, { animate = true } = {}) {
       ambientCanvas,
       (visible) => ambientHologram.setVisible(visible),
       nextEnvironment !== "command",
-      nextEnvironment === "navigation" ? 1 : 0.46,
+      nextEnvironment === "navigation" ? 1 : nextEnvironment === "weather" ? 0.86 : 0.46,
       { animate, reducedMotion },
     );
   }

@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#05070a" />
+    <meta name="theme-color" content="#050505" />
     <meta name="referrer" content="no-referrer" />
     <title>J.A.R.V.I.S. — Holographic Command Center</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -24,12 +24,6 @@
 
     <div class="app-shell is-booting" id="app" data-environment="command">
       <canvas id="ambient-canvas" aria-hidden="true"></canvas>
-      <canvas id="core-canvas" aria-label="Núcleo holográfico tridimensional animado"></canvas>
-      <div class="core-center-label" aria-hidden="true">
-        <span class="core-center-overline">PERSONAL AI</span>
-        <span class="core-center-name">J.A.R.V.I.S.</span>
-        <span class="core-center-sub">NEURAL INTERFACE</span>
-      </div>
       <header class="topbar">
         <div class="brand-lockup">
           <div class="reactor-mark brand-symbol" aria-hidden="true"><img src="/images/arc-reactor.png" alt="" /></div>
@@ -78,17 +72,17 @@
                 <svg class="weather-globe" viewBox="0 0 64 64">
                   <defs>
                     <radialGradient id="globe-surface" cx="30%" cy="24%" r="78%">
-                      <stop offset="0" stop-color="#d8c18a" stop-opacity=".48" />
-                      <stop offset=".58" stop-color="#927747" stop-opacity=".28" />
-                      <stop offset="1" stop-color="#111820" stop-opacity=".96" />
+                      <stop offset="0" stop-color="#D99527" stop-opacity=".48" />
+                      <stop offset=".58" stop-color="#704719" stop-opacity=".5" />
+                      <stop offset="1" stop-color="#090807" stop-opacity=".96" />
                     </radialGradient>
                     <radialGradient id="globe-shading" cx="30%" cy="24%" r="78%">
                       <stop offset=".48" stop-color="#fff" stop-opacity="0" />
-                      <stop offset="1" stop-color="#020508" stop-opacity=".76" />
+                      <stop offset="1" stop-color="#050505" stop-opacity=".76" />
                     </radialGradient>
                     <radialGradient id="globe-glint" cx="35%" cy="25%" r="75%">
-                      <stop offset="0" stop-color="#fff4d5" stop-opacity=".34" />
-                      <stop offset="1" stop-color="#fff4d5" stop-opacity="0" />
+                      <stop offset="0" stop-color="#F0AC38" stop-opacity=".34" />
+                      <stop offset="1" stop-color="#F0AC38" stop-opacity="0" />
                     </radialGradient>
                     <clipPath id="globe-clip">
                       <circle cx="32" cy="32" r="22" />
@@ -198,8 +192,14 @@
             </button>
           </nav>
           <div class="core-wrap">
+            <canvas id="core-canvas" aria-label="Núcleo holográfico tridimensional animado"></canvas>
             <div class="core-grid" aria-hidden="true"></div>
             <div class="core-vignette" aria-hidden="true"></div>
+            <div class="core-center-label" aria-hidden="true">
+              <span class="core-center-overline">PERSONAL AI</span>
+              <span class="core-center-name">J.A.R.V.I.S.</span>
+              <span class="core-center-sub">NEURAL INTERFACE</span>
+            </div>
             <div class="core-readout readout-top"><span>ESTADO / VISUAL</span><strong id="energy-readout">NOMINAL</strong></div>
             <div class="core-readout readout-bottom"><span>MALHA VETORIAL</span><strong>ATIVA</strong></div>
             <div class="core-tick tick-left" aria-hidden="true"></div>
@@ -233,6 +233,29 @@
             <div class="conversation-feed" id="conversation-feed" aria-live="polite">
               <p class="empty-state"><span class="empty-cross">+</span> Canal seguro local preparado. Envie uma mensagem para iniciar.</p>
             </div>
+            <section class="command-dock" aria-label="Barra de conversa e comandos">
+              <div class="voice-status" id="voice-status-label"><span class="voice-led"></span><span id="voice-status-text">A INICIAR VOZ</span></div>
+              <button class="mic-button" id="microphone-button" type="button" aria-label="Iniciar reconhecimento de voz" aria-pressed="false" title="Falar um comando">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3h8v11H8zM5 11v1a7 7 0 0 0 14 0v-1M12 19v2m-4 0h8"/></svg>
+              </button>
+              <label class="sr-only" for="ai-mode">Modo de processamento</label>
+              <select class="ai-mode-select" id="ai-mode" title="Modo de processamento">
+                <option value="turbo">TURBO</option>
+                <option value="full-intelligence">FULL</option>
+              </select>
+              <form class="command-form" id="command-form">
+                <label class="sr-only" for="command-input">Digite um comando</label>
+                <span class="command-prefix" aria-hidden="true">&gt;</span>
+                <input id="command-input" name="message" maxlength="4000" autocomplete="off" placeholder="DIGITE UM COMANDO..." required />
+                <span class="input-hint">ENTER ↵</span>
+                <button class="send-button" id="send-button" type="submit" aria-label="Enviar comando" title="Enviar comando">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12 20 4l-5 16-3-7-8-1Z"/><path d="m12 13 8-9"/></svg>
+                </button>
+              </form>
+              <button class="voice-stop-button" id="voice-stop-button" type="button" disabled>
+                PARAR ÁUDIO
+              </button>
+            </section>
           </section>
         </section>
 
@@ -331,30 +354,6 @@
         </aside>
 
       </main>
-
-      <section class="command-dock" aria-label="Barra de conversa e comandos">
-        <div class="voice-status" id="voice-status-label"><span class="voice-led"></span><span id="voice-status-text">A INICIAR VOZ</span></div>
-        <button class="mic-button" id="microphone-button" type="button" aria-label="Iniciar reconhecimento de voz" aria-pressed="false" title="Falar um comando">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3h8v11H8zM5 11v1a7 7 0 0 0 14 0v-1M12 19v2m-4 0h8"/></svg>
-        </button>
-        <label class="sr-only" for="ai-mode">Modo de processamento</label>
-        <select class="ai-mode-select" id="ai-mode" title="Modo de processamento">
-          <option value="turbo">TURBO</option>
-          <option value="full-intelligence">FULL</option>
-        </select>
-        <form class="command-form" id="command-form">
-          <label class="sr-only" for="command-input">Digite um comando</label>
-          <span class="command-prefix" aria-hidden="true">&gt;</span>
-          <input id="command-input" name="message" maxlength="4000" autocomplete="off" placeholder="DIGITE UM COMANDO..." required />
-          <span class="input-hint">ENTER ↵</span>
-          <button class="send-button" id="send-button" type="submit" aria-label="Enviar comando" title="Enviar comando">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12 20 4l-5 16-3-7-8-1Z"/><path d="m12 13 8-9"/></svg>
-          </button>
-        </form>
-        <button class="voice-stop-button" id="voice-stop-button" type="button" disabled>
-          PARAR ÁUDIO
-        </button>
-      </section>
 
       <div class="privacy-modal" id="privacy-modal" hidden>
         <button class="modal-backdrop" type="button" data-close-privacy aria-label="Fechar informações de privacidade"></button>

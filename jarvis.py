@@ -49,21 +49,84 @@ WEB_APP_HTML = """<!doctype html>
   <meta name="referrer" content="no-referrer">
   <title>J.A.R.V.I.S.</title>
   <style>
-    :root { color-scheme: dark; font-family: system-ui, sans-serif; }
-    body { margin: 0 auto; max-width: 760px; padding: 24px; background: #10141d; color: #eef2ff; }
-    header, form, .privacy, .message { border: 1px solid #30394b; border-radius: 12px; padding: 16px; }
-    header, .privacy { margin-bottom: 16px; }
-    .privacy { background: #192130; color: #c8d2e5; font-size: .92rem; }
-    #messages { display: grid; gap: 12px; margin: 16px 0; }
+    :root {
+      color-scheme: dark;
+      font-family: system-ui, sans-serif;
+      background: #050608;
+      color: #e8e5dc;
+    }
+    body {
+      box-sizing: border-box;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      width: min(100%, 760px);
+      min-height: 100vh;
+      margin: 0 auto;
+      padding: clamp(16px, 4vw, 32px);
+      background: #050608;
+    }
+    header, form, .privacy, .message {
+      box-sizing: border-box;
+      border: 1px solid #57421b;
+      border-radius: 8px;
+      padding: 16px;
+    }
+    header h1 { color: #ffb000; }
+    header p { color: #858993; }
+    .privacy {
+      margin: 0;
+      background: #0b0d10;
+      color: #858993;
+      font-size: .92rem;
+    }
+    main { display: flex; flex: 1; flex-direction: column; min-width: 0; }
+    #messages { display: grid; gap: 12px; margin: 0 0 16px; }
+    .message { min-width: 0; background: #0b0d10; }
     .message p { margin: 8px 0; white-space: pre-wrap; overflow-wrap: anywhere; }
-    .message .speaker { color: #95b9ff; font-weight: 700; }
-    textarea { box-sizing: border-box; width: 100%; min-height: 90px; padding: 12px; resize: vertical; }
-    button, textarea { border: 1px solid #46536b; border-radius: 8px; background: #151c29; color: inherit; font: inherit; }
-    button { padding: 9px 14px; cursor: pointer; }
+    .message .speaker { color: #ffc247; font-weight: 700; }
+    #chat-form { display: grid; gap: 10px; background: #0b0d10; }
+    #chat-form > label { color: #e8e5dc; }
+    textarea {
+      box-sizing: border-box;
+      width: 100%;
+      min-width: 0;
+      min-height: 110px;
+      padding: 12px;
+      resize: vertical;
+      border: 1px solid #ffb000;
+      border-radius: 4px;
+      background: #111419;
+      color: #e8e5dc;
+      font: inherit;
+    }
+    button {
+      border: 1px solid #57421b;
+      border-radius: 4px;
+      background: #111419;
+      color: #e8e5dc;
+      font: inherit;
+      padding: 9px 14px;
+      cursor: pointer;
+    }
+    button:hover:not(:disabled) { border-color: #ffc247; color: #ffc247; }
+    button:focus-visible, textarea:focus-visible {
+      outline: 2px solid #ffc247;
+      outline-offset: 2px;
+    }
+    #send { border-color: #ffb000; background: #ffb000; color: #050608; }
+    #send:hover:not(:disabled) { background: #ffc247; color: #050608; }
     button:disabled { cursor: wait; opacity: .6; }
-    .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 12px; }
+    .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+    .controls label { color: #858993; }
+    .controls input { accent-color: #ffb000; }
     audio { display: block; width: min(100%, 440px); margin-top: 10px; }
-    #status { min-height: 1.5em; color: #b6c4df; }
+    #status { min-height: 1.5em; color: #858993; }
+    @media (max-width: 480px) {
+      body { padding: 16px; }
+      .controls { gap: 8px; }
+      .controls label { flex-basis: 100%; }
+    }
   </style>
 </head>
 <body>

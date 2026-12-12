@@ -1,21 +1,22 @@
 :root {
   color-scheme: dark;
-  --void: #05070a;
-  --surface: rgba(11, 15, 20, 0.78);
-  --surface-bright: rgba(19, 24, 31, 0.88);
-  --line: rgba(255, 138, 0, 0.2);
-  --line-strong: rgba(255, 179, 71, 0.44);
-  --orange: #ff8a00;
-  --orange-bright: #ffb347;
-  --amber: #ffc857;
-  --white: #eaf0f6;
-  --muted: #78838d;
-  --dim: #4a535b;
-  --green: #b7dca8;
-  --red: #ff6257;
-  --holo-cyan: #78d7e3;
-  --holo-cyan-soft: rgba(120, 215, 227, .18);
-  --holo-cyan-glow: rgba(120, 215, 227, .36);
+  --void: #050505;
+  --surface-deep: #090807;
+  --surface: #100E0B;
+  --surface-bright: #17120C;
+  --line: #493316;
+  --line-strong: #704719;
+  --orange: #B87519;
+  --orange-bright: #D99527;
+  --amber: #F0AC38;
+  --white: #D8CCB5;
+  --muted: #817765;
+  --dim: #625747;
+  --green: #B87519;
+  --red: #D99527;
+  --holo-cyan: #D99527;
+  --holo-cyan-soft: rgba(217, 149, 39, .12);
+  --holo-cyan-glow: rgba(217, 149, 39, .28);
   --mono: "IBM Plex Mono", "SFMono-Regular", Consolas, monospace;
   --display: "Barlow Condensed", "Arial Narrow", sans-serif;
   font-family: var(--mono);
@@ -387,19 +388,20 @@ button:focus-visible, input:focus-visible { outline: 1px solid var(--amber); out
 
 /* Professional interface pass */
 :root {
-  --void: #050608;
-  --surface: rgba(12, 15, 19, .84);
-  --surface-bright: rgba(19, 22, 27, .92);
-  --line: rgba(217, 154, 54, .2);
-  --line-strong: rgba(255, 198, 109, .43);
-  --orange: #d99a36;
-  --orange-bright: #ffc66d;
-  --amber: #ffda9a;
-  --white: #e8e8e8;
-  --muted: #9298a0;
-  --dim: #555b63;
-  --green: #a9c7a6;
-  --red: #d57668;
+  --void: #050505;
+  --surface-deep: #090807;
+  --surface: #100E0B;
+  --surface-bright: #17120C;
+  --line: #493316;
+  --line-strong: #704719;
+  --orange: #B87519;
+  --orange-bright: #D99527;
+  --amber: #F0AC38;
+  --white: #D8CCB5;
+  --muted: #817765;
+  --dim: #625747;
+  --green: #B87519;
+  --red: #D99527;
   --display: "Space Grotesk", "Manrope", "Arial", sans-serif;
 }
 
@@ -1967,20 +1969,6 @@ body {
   stroke: rgba(245, 220, 165, .5);
   stroke-width: .35;
   stroke-linejoin: round;
-}
-
-.weather-symbol .globe-texture {
-  animation: globe-rotation 16s linear infinite;
-}
-
-@keyframes globe-rotation {
-  to { transform: translateX(-48px); }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .weather-symbol .globe-texture {
-    animation: none;
-  }
 }
 
 .command-dock {
@@ -4736,6 +4724,15 @@ body {
   background: none;
 }
 
+.core-wrap > #core-canvas {
+  position: absolute;
+  z-index: 0;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
 .core-grid {
   display: none;
 }
@@ -5168,11 +5165,11 @@ body {
 }
 
 #core-canvas {
-  position: fixed;
+  position: absolute;
   z-index: 0;
   inset: 0;
-  width: 100vw;
-  height: 100vh;
+  width: 100%;
+  height: 100%;
   pointer-events: none;
 }
 
@@ -5234,4 +5231,1472 @@ body {
   #app > .command-dock {
     width: 96vw;
   }
+}
+
+/* Dark amber consolidation */
+:root {
+  color-scheme: dark;
+  --void: #050505;
+  --surface-deep: #090807;
+  --surface: #100E0B;
+  --surface-bright: #17120C;
+  --line: #493316;
+  --line-strong: #704719;
+  --orange: #B87519;
+  --orange-bright: #D99527;
+  --amber: #F0AC38;
+  --white: #D8CCB5;
+  --muted: #817765;
+  --dim: #625747;
+  --green: #B87519;
+  --red: #D99527;
+  --holo-cyan: #D99527;
+  --holo-cyan-soft: rgba(217, 149, 39, .12);
+  --holo-cyan-glow: rgba(217, 149, 39, .28);
+  background: var(--void);
+  color: var(--white);
+}
+
+.app-shell.state-speaking .core-center-name {
+  color: var(--amber);
+}
+
+html,
+body {
+  background: var(--void);
+}
+
+.app-shell {
+  background: var(--void);
+}
+
+.app-shell::before {
+  background: radial-gradient(ellipse at center, transparent 55%, rgba(0, 0, 0, .34) 100%);
+}
+
+.topbar {
+  border-bottom-color: rgba(87, 66, 27, .7);
+  background: transparent;
+}
+
+.hud-panel,
+.task-manager-panel,
+.system-monitor-panel,
+.telemetry-strip,
+.conversation-panel,
+.command-dock,
+.privacy-dialog {
+  border-color: rgba(87, 66, 27, .72);
+  border-radius: 3px;
+  background: var(--surface);
+  background-image: none;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, .2);
+  backdrop-filter: none;
+}
+
+.hud-panel::before,
+.hud-panel::after,
+.command-dock::before,
+.command-dock::after {
+  border-color: rgba(255, 176, 0, .72);
+  filter: none;
+}
+
+.panel-heading h2,
+.data-line strong,
+.chat-entry p,
+.task-item-heading strong,
+.task-history-heading strong {
+  color: var(--white);
+}
+
+.panel-live,
+.module-status.ready,
+.diagnostic-led.ok {
+  color: var(--green);
+}
+
+.panel-live i,
+.module-orb.configured,
+.diagnostic-led.ok {
+  background: var(--green);
+  box-shadow: 0 0 6px rgba(121, 185, 149, .35);
+}
+
+.weather-symbol {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.weather-symbol .weather-globe {
+  filter: none;
+}
+
+.weather-symbol .globe-rim {
+  display: none;
+}
+
+.app-shell[data-environment="weather"] .core-wrap > :not(#core-canvas),
+.app-shell[data-environment="weather"] .core-center-label {
+  display: none;
+}
+
+.app-shell[data-environment="weather"] #core-canvas {
+  display: none;
+}
+
+.core-grid,
+.core-vignette {
+  display: none;
+}
+
+.center-stage .conversation-panel {
+  width: 100%;
+  min-width: 0;
+  min-height: 100px;
+  max-height: clamp(110px, 18vh, 190px);
+  flex: 0 1 160px;
+  overflow: hidden;
+  border: 1px solid rgba(87, 66, 27, .72);
+  padding: 9px;
+}
+
+.conversation-heading {
+  flex: 0 0 auto;
+  border-bottom: 1px solid rgba(87, 66, 27, .48);
+  padding: 0 2px 7px;
+  color: var(--muted);
+}
+
+.clear-session {
+  border: 1px solid rgba(87, 66, 27, .72);
+  border-radius: 2px;
+  color: var(--orange-bright);
+}
+
+.clear-session:hover {
+  border-color: var(--orange);
+  background: rgba(255, 176, 0, .08);
+  color: var(--amber);
+}
+
+.conversation-feed {
+  min-height: 0;
+  flex: 1 1 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-color: rgba(255, 176, 0, .42) transparent;
+}
+
+.conversation-feed::-webkit-scrollbar-thumb {
+  background: rgba(255, 176, 0, .42);
+}
+
+.conversation-feed .chat-entry,
+.conversation-feed .chat-entry.user,
+.conversation-feed .chat-entry.assistant {
+  width: auto;
+  min-width: 0;
+  min-height: 0;
+  max-width: min(100%, 760px);
+  border: 1px solid rgba(87, 66, 27, .65);
+  border-radius: 2px;
+  padding: 7px 10px;
+  background: var(--surface-bright);
+  box-shadow: none;
+  text-align: left;
+}
+
+.conversation-feed .chat-entry.user {
+  align-self: flex-end;
+  border-right: 2px solid var(--orange);
+}
+
+.conversation-feed .chat-entry.assistant {
+  align-self: flex-start;
+  border-left: 2px solid var(--orange);
+}
+
+.chat-entry .chat-speaker,
+.chat-entry.user .chat-speaker {
+  color: var(--orange-bright);
+}
+
+.chat-entry p {
+  overflow-wrap: anywhere;
+  color: var(--white);
+}
+
+.chat-entry time {
+  color: var(--muted);
+}
+
+.command-dock,
+#app > .command-dock {
+  position: fixed;
+  z-index: 20;
+  right: auto;
+  bottom: max(8px, env(safe-area-inset-bottom));
+  left: 50vw;
+  display: grid;
+  width: min(calc(100vw - 32px), 920px);
+  min-width: 0;
+  min-height: 68px;
+  grid-template-columns: minmax(124px, max-content) 40px 68px minmax(0, 1fr) minmax(96px, max-content);
+  align-items: center;
+  gap: 9px;
+  margin: 0;
+  padding: 9px 11px;
+  transform: translateX(-50%);
+  border-color: rgba(87, 66, 27, .72);
+  background: var(--surface);
+  background-image: none;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, .2);
+  backdrop-filter: none;
+}
+
+#app > .command-dock::before,
+#app > .command-dock::after {
+  border-color: rgba(255, 176, 0, .72);
+  filter: none;
+}
+
+.command-dock .voice-status {
+  min-width: 0;
+  border-right-color: rgba(87, 66, 27, .56);
+  color: var(--white);
+}
+
+.command-dock .voice-led {
+  background: var(--orange);
+  box-shadow: 0 0 7px rgba(255, 176, 0, .45);
+}
+
+.command-dock .mic-button {
+  width: 40px;
+  height: 40px;
+  border: 1px solid rgba(255, 176, 0, .52);
+  background: var(--surface-bright);
+  box-shadow: none;
+}
+
+.command-dock .mic-button svg,
+.command-dock .mic-button.listening svg {
+  stroke: var(--orange-bright);
+  filter: none;
+}
+
+.command-dock .mic-button:hover,
+.command-dock .mic-button.listening {
+  border-color: var(--orange);
+  background: rgba(255, 176, 0, .1);
+  box-shadow: 0 0 10px rgba(255, 176, 0, .12);
+  transform: none;
+}
+
+.command-dock .ai-mode-select {
+  width: 68px;
+  min-width: 0;
+  height: 40px;
+  border: 1px solid rgba(87, 66, 27, .72);
+  border-radius: 2px;
+  background: var(--surface-bright);
+  color: var(--orange-bright);
+}
+
+.command-dock .command-form {
+  width: 100%;
+  min-width: 0;
+  height: 44px;
+  overflow: hidden;
+  border: 1px solid var(--orange);
+  border-radius: 2px;
+  background: var(--surface-bright);
+  box-shadow: none;
+}
+
+.command-dock .command-form:focus-within {
+  border-color: var(--orange-bright);
+  box-shadow: 0 0 0 2px rgba(255, 176, 0, .16);
+}
+
+.command-dock .command-prefix {
+  flex: 0 0 auto;
+  padding-left: 11px;
+  color: var(--orange);
+  text-shadow: none;
+}
+
+.command-dock .command-form input {
+  width: 100%;
+  min-width: 0;
+  height: 100%;
+  flex: 1 1 auto;
+  padding-inline: 9px;
+  color: var(--white);
+  font-size: 10px;
+  letter-spacing: .04em;
+  text-overflow: ellipsis;
+}
+
+.command-dock .command-form input::placeholder {
+  color: var(--muted);
+}
+
+.command-dock .input-hint {
+  flex: 0 0 auto;
+  padding-right: 9px;
+  color: var(--muted);
+}
+
+.command-dock .send-button {
+  width: 40px;
+  height: 100%;
+  flex: 0 0 40px;
+  margin: 0;
+  border: 0;
+  border-left: 1px solid rgba(255, 176, 0, .42);
+  border-radius: 0;
+  background: var(--orange);
+}
+
+.command-dock .send-button svg {
+  stroke: #111419;
+}
+
+.command-dock .send-button:hover {
+  border-left-color: var(--orange-bright);
+  background: var(--orange-bright);
+  box-shadow: none;
+}
+
+.command-dock .send-button:hover svg {
+  stroke: #050608;
+}
+
+.command-dock .voice-stop-button {
+  min-width: 96px;
+  min-height: 38px;
+  border-color: rgba(87, 66, 27, .72);
+  border-radius: 2px;
+  background: var(--surface-bright);
+  color: var(--orange-bright);
+}
+
+.command-dock .voice-stop-button:not(:disabled):hover {
+  border-color: var(--orange);
+  background: rgba(255, 176, 0, .08);
+  color: var(--amber);
+}
+
+.task-manager-panel {
+  min-width: 0;
+  min-height: 0;
+  max-height: 22vh;
+  flex: 0 1 22vh;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-color: rgba(255, 176, 0, .42) transparent;
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+  border-color: rgba(87, 66, 27, .72);
+  background: var(--surface);
+  background-image: none;
+  padding: 10px;
+}
+
+.right-column .task-manager-panel {
+  min-height: 0;
+  max-height: 22vh;
+  flex: 0 1 22vh;
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+
+.task-manager-panel::-webkit-scrollbar {
+  width: 6px;
+}
+
+.task-manager-panel::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.task-manager-panel::-webkit-scrollbar-thumb {
+  border-radius: 3px;
+  background: rgba(255, 176, 0, .42);
+}
+
+.task-manager-panel,
+.task-manager-panel * {
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.task-manager-panel .task-lower-content,
+.task-manager-panel .task-list,
+.task-manager-panel .task-history,
+.task-manager-panel .task-section-heading,
+.task-manager-panel .task-create-form,
+.task-manager-panel .task-stat-grid {
+  width: 100%;
+  max-width: 100%;
+}
+
+.task-manager-panel .task-lower-content {
+  flex: 0 0 auto;
+  overflow: visible;
+}
+
+.task-manager-panel .task-list,
+.task-manager-panel .task-history {
+  max-height: none;
+  overflow: visible;
+}
+
+.task-manager-panel .task-item-heading,
+.task-manager-panel .task-history-heading {
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
+}
+
+.task-manager-panel .task-item-heading strong,
+.task-manager-panel .task-history-heading strong,
+.task-manager-panel .task-history-result {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.task-manager-panel .task-stat-grid strong {
+  color: var(--orange-bright);
+}
+
+.task-manager-panel .task-stat-grid span,
+.task-manager-panel .task-section-heading,
+.task-manager-panel .task-item-meta,
+.task-manager-panel .task-history-meta,
+.task-manager-panel .task-history-result,
+.task-manager-panel .task-empty {
+  color: var(--muted);
+}
+
+.task-create-form select,
+.task-create-form input {
+  min-width: 0;
+  max-width: 100%;
+  border-color: rgba(87, 66, 27, .78);
+  background: var(--surface-bright);
+  color: var(--white);
+}
+
+.task-create-form select:focus-visible,
+.task-create-form input:focus-visible {
+  border-color: var(--orange);
+  outline: 0;
+  box-shadow: 0 0 0 2px rgba(255, 176, 0, .14);
+}
+
+.task-create-form input::placeholder {
+  color: var(--muted);
+}
+
+.task-create-form button,
+.task-action-button {
+  border-color: rgba(87, 66, 27, .85);
+  background: rgba(255, 176, 0, .06);
+  color: var(--orange-bright);
+}
+
+.task-create-form button:hover,
+.task-action-button:hover:not(:disabled) {
+  border-color: var(--orange);
+  background: rgba(255, 176, 0, .12);
+  color: var(--amber);
+}
+
+.task-item[data-status="completed"] .task-status,
+.task-history-item[data-outcome="success"] .task-status {
+  color: var(--green);
+}
+
+.live-pulse.is-ready,
+.module-orb.configured,
+.diagnostic-led.ok {
+  background: var(--green);
+  box-shadow: 0 0 6px rgba(121, 185, 149, .42);
+}
+
+.waveform.is-active i {
+  background: linear-gradient(180deg, var(--orange-bright), var(--orange));
+  box-shadow: 0 0 5px rgba(255, 176, 0, .35);
+}
+
+.side-column,
+.center-stage,
+.conversation-panel,
+.conversation-feed,
+.task-manager-panel,
+.task-manager-panel .task-lower-content {
+  min-width: 0;
+}
+
+@media (min-width: 1001px) {
+  .dashboard {
+    padding-bottom: 82px;
+  }
+}
+
+@media (max-height: 800px) and (min-width: 1001px) {
+  .dashboard {
+    padding-bottom: 0;
+  }
+
+  #app > .command-dock {
+    position: relative;
+    right: auto;
+    bottom: auto;
+    left: auto;
+    width: min(84%, 920px);
+    align-self: center;
+    margin: 8px 0 0;
+    transform: none;
+  }
+}
+
+@media (max-width: 1000px) {
+  .app-shell {
+    padding-bottom: calc(104px + env(safe-area-inset-bottom));
+  }
+
+  #app > .command-dock {
+    width: min(calc(100vw - 40px), 920px);
+    grid-template-columns: 8px 38px 62px minmax(0, 1fr) 38px;
+    gap: 7px;
+    padding: 8px;
+  }
+
+  .command-dock .voice-status {
+    width: 8px;
+    height: 36px;
+    padding: 0;
+    border: 0;
+  }
+
+  .command-dock .voice-status #voice-status-text,
+  .command-dock .input-hint {
+    display: none;
+  }
+
+  .command-dock .mic-button,
+  .command-dock .voice-stop-button {
+    width: 38px;
+    min-width: 38px;
+    height: 38px;
+  }
+
+  .command-dock .ai-mode-select {
+    width: 62px;
+    height: 38px;
+  }
+
+  .command-dock .command-form,
+  .command-dock .command-form input,
+  .command-dock .send-button {
+    height: 40px;
+  }
+
+  .command-dock .send-button {
+    flex-basis: 36px;
+    width: 36px;
+  }
+}
+
+@media (max-width: 380px) {
+  #app > .command-dock {
+    width: calc(100vw - 32px);
+    grid-template-columns: 7px 34px 54px minmax(0, 1fr) 34px;
+    gap: 5px;
+    padding: 7px;
+  }
+
+  .command-dock .mic-button,
+  .command-dock .voice-stop-button {
+    width: 34px;
+    min-width: 34px;
+    height: 34px;
+  }
+
+  .command-dock .ai-mode-select {
+    width: 54px;
+    height: 34px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .task-manager-panel,
+  .conversation-panel,
+  .command-dock {
+    scroll-behavior: auto;
+  }
+}
+
+/* Integrated conversation console: move the command controls into the session panel. */
+@media (min-width: 1px) {
+  .app-shell {
+    padding-bottom: 0;
+  }
+
+  .dashboard {
+    padding-bottom: 0;
+  }
+
+  .center-stage .conversation-panel {
+    width: 100%;
+    min-height: 220px;
+    max-height: 280px;
+    flex: 0 1 280px;
+    gap: 5px;
+    overflow: hidden;
+    padding: 7px;
+  }
+
+  .conversation-heading {
+    min-height: 24px;
+    padding: 0 2px 5px;
+  }
+
+  .conversation-feed {
+    min-height: 92px;
+    gap: 5px;
+    padding: 4px 2px 2px;
+  }
+
+  .conversation-panel > .command-dock,
+  #app > .conversation-panel > .command-dock {
+    position: static;
+    width: 100%;
+    min-width: 0;
+    min-height: 44px;
+    height: 44px;
+    flex: 0 0 44px;
+    grid-template-columns: minmax(98px, max-content) 34px 64px minmax(0, 1fr) minmax(96px, max-content);
+    gap: 6px;
+    margin: 0;
+    padding: 4px 0 0;
+    transform: none;
+    border: 0;
+    border-top: 1px solid rgba(87, 66, 27, .62);
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+
+  .conversation-panel > .command-dock::before,
+  .conversation-panel > .command-dock::after,
+  #app > .conversation-panel > .command-dock::before,
+  #app > .conversation-panel > .command-dock::after {
+    display: none;
+  }
+
+  .conversation-panel .command-dock .voice-status {
+    min-width: 98px;
+    height: 34px;
+  }
+
+  .conversation-panel .command-dock .mic-button,
+  .conversation-panel .command-dock .voice-stop-button {
+    height: 34px;
+  }
+
+  .conversation-panel .command-dock .ai-mode-select {
+    width: 64px;
+    height: 34px;
+  }
+
+  .conversation-panel .command-dock .command-form,
+  .conversation-panel .command-dock .command-form input,
+  .conversation-panel .command-dock .send-button {
+    height: 36px;
+  }
+}
+
+@media (max-width: 1000px) {
+  .center-stage .conversation-panel {
+    min-height: 210px;
+    max-height: 260px;
+    flex-basis: 260px;
+  }
+
+  .conversation-panel > .command-dock,
+  #app > .conversation-panel > .command-dock {
+    grid-template-columns: 8px 34px 58px minmax(0, 1fr) 34px;
+    gap: 5px;
+  }
+
+  .conversation-panel .command-dock .voice-status {
+    width: 8px;
+    min-width: 8px;
+    height: 34px;
+  }
+
+  .conversation-panel .command-dock .voice-status #voice-status-text,
+  .conversation-panel .command-dock .input-hint {
+    display: none;
+  }
+
+  .conversation-panel .command-dock .mic-button,
+  .conversation-panel .command-dock .voice-stop-button {
+    width: 34px;
+    min-width: 34px;
+  }
+
+  .conversation-panel .command-dock .ai-mode-select {
+    width: 58px;
+  }
+
+  .conversation-panel .command-dock .voice-stop-button {
+    overflow: hidden;
+    padding: 0;
+    font-size: 0;
+  }
+}
+
+/* Dark Amber core geometry and compact three-zone center layout. */
+:root {
+  --void: #050505;
+  --surface-deep: #090807;
+  --surface: #100E0B;
+  --surface-bright: #17120C;
+  --line: #493316;
+  --line-strong: #704719;
+  --orange: #B87519;
+  --orange-bright: #D99527;
+  --amber: #F0AC38;
+  --white: #D8CCB5;
+  --muted: #817765;
+  --dim: #625747;
+  --green: #B87519;
+  --red: #D99527;
+  --holo-cyan: #D99527;
+  --holo-cyan-soft: rgba(217, 149, 39, .12);
+  --holo-cyan-glow: rgba(217, 149, 39, .28);
+}
+
+.hud-panel,
+.task-manager-panel,
+.system-monitor-panel,
+.telemetry-strip,
+.conversation-panel,
+.command-dock,
+.privacy-dialog {
+  border-color: var(--line);
+  background: var(--surface);
+  background-image: none;
+}
+
+.hud-panel::before,
+.hud-panel::after,
+.command-dock::before,
+.command-dock::after,
+.center-stage .conversation-panel::before,
+.center-stage .conversation-panel::after {
+  border-color: var(--line-strong);
+}
+
+.section-index,
+.micro-label,
+.coordinate-readout span:last-child,
+.state-indicator,
+.chat-entry .chat-speaker,
+.chat-entry.user .chat-speaker,
+.clear-session,
+.command-dock .voice-status,
+.command-dock .voice-led,
+.command-dock .mic-button svg,
+.command-dock .send-button svg {
+  color: var(--orange-bright);
+}
+
+.command-dock .voice-led {
+  background: var(--orange);
+  box-shadow: 0 0 6px rgba(197, 138, 36, .38);
+}
+
+.command-dock .mic-button,
+.command-dock .ai-mode-select,
+.command-dock .voice-stop-button,
+.task-create-form select,
+.task-create-form input {
+  border-color: var(--line);
+  background: var(--surface-bright);
+  color: var(--orange-bright);
+}
+
+.command-dock .command-form {
+  border-color: var(--line-strong);
+  background: var(--surface-bright);
+}
+
+.command-dock .command-form:focus-within {
+  border-color: var(--amber);
+  box-shadow: 0 0 0 2px rgba(197, 138, 36, .14);
+}
+
+.command-dock .send-button {
+  border-color: var(--line);
+  background: var(--orange);
+}
+
+.command-dock .send-button svg {
+  stroke: #050608;
+}
+
+.command-dock .send-button:hover {
+  background: var(--orange-bright);
+}
+
+.core-center-label {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  z-index: 4;
+  --core-label-scale: 1;
+  transform: translate3d(-50%, -50%, 0) scale(var(--core-label-scale));
+  transform-origin: center;
+  text-shadow: 0 0 12px rgba(197, 138, 36, .38);
+}
+
+.core-center-name {
+  color: var(--white);
+}
+
+.center-stage {
+  height: 100%;
+  min-height: 0;
+  justify-content: flex-start;
+}
+
+.center-meta {
+  flex: 0 0 auto;
+  margin-bottom: 3px;
+}
+
+.environment-nav {
+  flex: 0 0 auto;
+  margin-bottom: 3px;
+}
+
+.core-wrap {
+  width: min(100%, 620px);
+  position: relative;
+  isolation: isolate;
+  height: clamp(300px, 40vh, 390px);
+  min-height: 300px;
+  max-height: 390px;
+  flex: 0 0 clamp(300px, 40vh, 390px);
+  aspect-ratio: auto;
+  margin: 0 auto;
+}
+
+.core-state-row {
+  flex: 0 0 24px;
+  width: min(100%, 520px);
+  margin: 0 0 4px;
+}
+
+.center-stage .telemetry-strip {
+  width: min(100%, 520px);
+  height: 58px;
+  min-height: 58px;
+  flex: 0 0 58px;
+  padding: 5px 10px;
+}
+
+.center-stage .telemetry-strip .waveform {
+  height: 20px;
+}
+
+.center-stage .conversation-panel {
+  width: min(100%, 520px);
+  min-height: 178px;
+  max-height: 210px;
+  flex: 0 1 210px;
+  margin-top: 6px;
+  gap: 4px;
+  padding: 6px;
+}
+
+.center-stage .conversation-feed {
+  min-height: 64px;
+  padding-top: 3px;
+}
+
+.center-stage .conversation-heading {
+  min-height: 22px;
+  padding-bottom: 4px;
+}
+
+.center-stage .conversation-panel > .command-dock {
+  height: 42px;
+  min-height: 42px;
+  flex-basis: 42px;
+  padding-top: 3px;
+}
+
+@media (max-height: 800px) and (min-width: 1001px) {
+  .core-wrap {
+    height: clamp(250px, 34vh, 300px);
+    min-height: 250px;
+    max-height: 300px;
+    flex-basis: clamp(250px, 34vh, 300px);
+  }
+
+  .center-stage .telemetry-strip {
+    height: 52px;
+    min-height: 52px;
+    flex-basis: 52px;
+  }
+
+  .center-stage .conversation-panel {
+    min-height: 160px;
+    max-height: 188px;
+    flex-basis: 188px;
+  }
+}
+
+@media (max-width: 1000px) {
+  .center-stage {
+    height: auto;
+  }
+
+  .core-wrap {
+    height: clamp(240px, 38vh, 330px);
+    min-height: 240px;
+    max-height: 330px;
+    flex-basis: clamp(240px, 38vh, 330px);
+  }
+
+  .center-stage .conversation-panel {
+    min-height: 168px;
+    max-height: 210px;
+  }
+}
+
+/* Dark Amber visual identity 12.0 */
+:root {
+  color-scheme: dark;
+  --void: #050505;
+  --surface-deep: #090807;
+  --surface: #100E0B;
+  --surface-bright: #17120C;
+  --line: #493316;
+  --line-strong: #704719;
+  --orange: #B87519;
+  --orange-bright: #D99527;
+  --amber: #F0AC38;
+  --white: #D8CCB5;
+  --muted: #817765;
+  --dim: #625747;
+  --green: #B87519;
+  --red: #D99527;
+  --holo-cyan: #D99527;
+  --holo-cyan-soft: rgba(217, 149, 39, .12);
+  --holo-cyan-glow: rgba(217, 149, 39, .28);
+}
+
+html,
+body,
+#app,
+.app-shell {
+  background-color: var(--void);
+  color: var(--white);
+}
+
+body::before,
+.app-shell::before {
+  background:
+    radial-gradient(ellipse at 50% 32%, rgba(112, 71, 25, .1), transparent 54%),
+    radial-gradient(ellipse, transparent 48%, rgba(0, 0, 0, .68) 100%);
+}
+
+.topbar {
+  border-color: var(--line);
+  background: var(--surface-deep);
+}
+
+.hud-panel,
+.task-manager-panel,
+.system-monitor-panel,
+.telemetry-strip,
+.conversation-panel,
+.command-dock,
+.privacy-dialog,
+.notification-item,
+.task-stat-grid,
+.task-item,
+.task-history-item {
+  border-color: var(--line);
+  background: var(--surface);
+  background-image: none;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, .24);
+}
+
+.hud-panel::before,
+.hud-panel::after,
+.command-dock::before,
+.command-dock::after,
+.center-stage .conversation-panel::before,
+.center-stage .conversation-panel::after {
+  border-color: var(--line-strong);
+}
+
+.panel-heading h2,
+.clock-time,
+.data-line strong,
+.weather-details strong,
+.calendar-day.today,
+.calendar-title,
+.coordinate-readout span:last-child,
+.core-center-name,
+.identity-lockup h3,
+.module-copy strong,
+.notification-item strong,
+.chat-entry p,
+.task-item-heading strong,
+.task-history-heading strong,
+.task-stat-grid strong {
+  color: var(--white);
+}
+
+.topbar-center,
+.top-location,
+.secure-mark,
+.brand-caption,
+.data-line,
+.weather-place,
+.weather-details div,
+.calendar-day-name,
+.micro-copy,
+.muted-value,
+.meta-value,
+.core-meta,
+.core-readout,
+.telemetry-heading,
+.telemetry-bottom,
+.visual-only-label,
+.conversation-heading,
+.empty-state,
+.chat-entry time,
+.identity-lockup p,
+.module-copy span,
+.module-status,
+.notification-item span,
+.notification-item time,
+.diagnostic-line,
+.diagnostic-value,
+.voice-status,
+.input-hint,
+.voice-stop-button,
+.task-item-meta,
+.task-history-meta,
+.task-history-result,
+.task-empty,
+.privacy-dialog ul,
+.boot-screen p {
+  color: var(--muted);
+}
+
+.section-index,
+.micro-label,
+.state-indicator,
+.clock-date,
+.weather-condition,
+.chat-speaker,
+.clear-session,
+.command-prefix,
+.calendar-nav,
+.notification-count,
+.environment-tab,
+.notifications-toggle,
+.task-status {
+  color: var(--orange-bright);
+}
+
+.panel-live,
+.panel-live.offline,
+.panel-live.task-service-error,
+#task-service-status,
+.module-status,
+.module-status.unavailable,
+.task-empty.task-service-error,
+.navigation-unavailable,
+.task-item[data-status="completed"] .task-status,
+.task-history-item[data-outcome="success"] .task-status,
+.app-shell.state-error .state-indicator,
+.app-shell.state-error .core-center-name {
+  color: var(--orange-bright);
+}
+
+.panel-live i,
+.panel-live.offline i,
+.system-monitor-panel .panel-live i,
+.live-pulse,
+.live-pulse.is-ready,
+.module-orb,
+.module-orb.configured,
+.diagnostic-led,
+.diagnostic-led.ok,
+.diagnostic-led.warn,
+.diagnostic-led.error,
+.notification-dot,
+.state-indicator i,
+.task-status i {
+  background-color: var(--orange);
+  box-shadow: 0 0 7px rgba(184, 117, 25, .34);
+}
+
+.brand-symbol::before {
+  border-color: rgba(217, 149, 39, .72);
+}
+
+.brand-symbol span:nth-child(1) {
+  background: var(--orange);
+}
+
+.weather-details {
+  border-top-color: var(--line);
+  border-bottom-color: var(--line);
+}
+
+.weather-symbol svg,
+.icon-button svg {
+  stroke: var(--orange-bright);
+}
+
+.notification-count {
+  border-color: rgba(184, 117, 25, .32);
+}
+
+.core-center-label {
+  text-shadow: 0 0 16px rgba(184, 117, 25, .34);
+}
+
+.core-tick {
+  border-color: rgba(112, 71, 25, .68);
+}
+
+.task-stat-grid > div,
+.conversation-heading {
+  border-color: var(--line);
+}
+
+.command-dock .voice-led,
+.secure-mark span {
+  box-shadow: 0 0 7px rgba(184, 117, 25, .34);
+}
+
+.app-shell {
+  position: relative;
+  height: 100dvh;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.dashboard {
+  min-height: 0;
+  flex: 1 1 auto;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.corner-mark {
+  position: absolute;
+}
+
+.privacy-dialog {
+  max-height: calc(100dvh - 40px);
+  overflow-y: auto;
+}
+
+.core-center-name,
+.app-shell.state-processing .core-center-name,
+.app-shell.state-speaking .core-center-name,
+.app-shell.state-error .core-center-name {
+  color: #FFF2D6;
+}
+
+.secure-mark span,
+.system-network i,
+.system-network.is-online i,
+.system-network.is-offline i {
+  background-color: var(--orange);
+  box-shadow: 0 0 7px rgba(184, 117, 25, .34);
+}
+
+.system-metric > span,
+.system-metric > strong,
+.system-network {
+  color: var(--muted);
+}
+
+.system-metric > strong {
+  color: var(--white);
+}
+
+.center-meta,
+.coordinate-readout,
+.coordinate-readout span,
+.state-subtitle,
+.state-clock,
+.core-readout,
+.core-readout strong span,
+.system-activity-heading {
+  color: var(--muted);
+}
+
+.core-readout strong,
+#energy-readout,
+#telemetry-level,
+.telemetry-bottom #telemetry-level,
+.presentation-speak-button {
+  color: var(--orange-bright);
+}
+
+.calendar-day,
+.calendar-day.empty,
+.conversation-heading #message-count,
+.conversation-feed .empty-state {
+  color: var(--muted);
+}
+
+.muted-value {
+  color: var(--muted) !important;
+}
+
+.calendar-day.today,
+.calendar-day.selected {
+  color: var(--amber);
+}
+
+.task-create-form option,
+.command-dock .ai-mode-select option {
+  background: var(--surface-bright);
+  color: var(--orange-bright);
+}
+
+.task-create-form select option,
+.task-create-form select option:checked {
+  background: var(--surface-bright);
+  color: var(--orange-bright);
+}
+
+.environment-tab,
+.notifications-toggle,
+.calendar-nav,
+.core-controls button,
+.presentation-speak-button,
+.icon-button,
+.mic-button,
+.modal-close,
+.dialog-action,
+.task-create-form button,
+.task-action-button,
+.command-dock .ai-mode-select,
+.command-dock .voice-stop-button {
+  border-color: var(--line);
+  background: var(--surface-deep);
+  color: var(--orange-bright);
+}
+
+option {
+  background: var(--surface-bright);
+  color: var(--orange-bright);
+}
+
+.environment-tab[aria-pressed="true"],
+.notifications-toggle[aria-expanded="true"],
+.calendar-day.today,
+.calendar-day.selected {
+  border-color: var(--line-strong);
+  background: rgba(112, 71, 25, .22);
+  color: var(--amber);
+  box-shadow: inset 0 0 14px rgba(112, 71, 25, .16);
+}
+
+.environment-tab:hover,
+.notifications-toggle:hover,
+.calendar-nav:hover,
+.icon-button:hover,
+.mic-button:hover,
+.modal-close:hover,
+.dialog-action:hover,
+.task-create-form button:hover,
+.task-action-button:hover:not(:disabled) {
+  border-color: var(--orange-bright);
+  background-color: rgba(184, 117, 25, .12);
+  color: var(--amber);
+  box-shadow: 0 0 10px rgba(184, 117, 25, .14);
+}
+
+.command-dock .command-form,
+.task-create-form select,
+.task-create-form input,
+.command-dock .command-form input,
+.ai-mode-select option {
+  border-color: var(--line);
+  background-color: var(--surface-bright);
+  color: var(--white);
+}
+
+.command-dock .command-form:focus-within,
+.task-create-form select:focus-visible,
+.task-create-form input:focus-visible {
+  border-color: var(--amber);
+  outline: 0;
+  box-shadow: 0 0 0 2px rgba(240, 172, 56, .16);
+}
+
+input::placeholder,
+textarea::placeholder,
+.command-dock .command-form input::placeholder {
+  color: var(--muted);
+}
+
+.command-dock .send-button {
+  border-left-color: var(--line);
+  background: var(--orange);
+  color: var(--surface-deep);
+}
+
+.command-dock .send-button svg,
+.command-dock .send-button:hover svg {
+  stroke: var(--surface-deep);
+}
+
+.command-dock .send-button:hover {
+  background: var(--orange-bright);
+}
+
+.command-dock .mic-button.listening,
+.command-dock .mic-button.listening svg {
+  border-color: var(--amber);
+  background-color: rgba(184, 117, 25, .12);
+  color: var(--amber);
+  stroke: var(--amber);
+  box-shadow: 0 0 10px rgba(184, 117, 25, .14);
+}
+
+.conversation-feed,
+.task-manager-panel,
+.notifications-panel {
+  scrollbar-color: rgba(184, 117, 25, .42) transparent;
+}
+
+.conversation-feed::-webkit-scrollbar-thumb,
+.task-manager-panel::-webkit-scrollbar-thumb {
+  background: rgba(184, 117, 25, .42);
+}
+
+.conversation-feed .chat-entry,
+.conversation-feed .chat-entry.user,
+.conversation-feed .chat-entry.assistant {
+  border-color: rgba(73, 51, 22, .76);
+  background: var(--surface-bright);
+}
+
+.conversation-feed .chat-entry.user {
+  border-right-color: var(--orange);
+}
+
+.conversation-feed .chat-entry.assistant {
+  border-left-color: var(--orange);
+}
+
+.conversation-panel > .command-dock {
+  border-top-color: var(--line);
+}
+
+.system-chart-grid {
+  stroke: rgba(184, 117, 25, .22);
+}
+
+.system-chart-area {
+  fill: rgba(184, 117, 25, .12);
+}
+
+.system-chart-line {
+  stroke: var(--orange-bright);
+  filter: drop-shadow(0 0 2px rgba(217, 149, 39, .4));
+}
+
+.system-waveform {
+  border-top-color: rgba(73, 51, 22, .72);
+}
+
+.system-activity-heading,
+.system-activity-heading span:last-child,
+.system-waveform > span {
+  color: var(--muted);
+}
+
+.weather-symbol .weather-globe {
+  filter: drop-shadow(0 0 5px rgba(184, 117, 25, .22));
+}
+
+.weather-symbol .globe-rim {
+  stroke: rgba(217, 149, 39, .7);
+}
+
+.weather-symbol .globe-grid {
+  stroke: rgba(217, 149, 39, .32);
+}
+
+.weather-symbol .globe-land {
+  fill: rgba(112, 71, 25, .86);
+  stroke: rgba(240, 172, 56, .46);
+}
+
+.app-shell.state-error .state-indicator i,
+.system-network.is-offline i {
+  background: var(--orange-bright);
+}
+
+.core-center-overline,
+.core-center-sub,
+.core-gesture-hint,
+.fullscreen-hint {
+  color: var(--amber);
+}
+
+.brand-symbol img {
+  filter: sepia(.35) saturate(.78) hue-rotate(-8deg) brightness(.9);
+}
+
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline-color: var(--amber);
+}
+
+.calendar-nav {
+  border-color: var(--line);
+  background: var(--surface);
+  color: var(--orange-bright);
+}
+
+.calendar-nav:hover,
+.calendar-nav:focus-visible {
+  border-color: var(--line-strong);
+  background-color: rgba(112, 71, 25, .22);
+  color: var(--amber);
+  box-shadow: 0 0 8px rgba(184, 117, 25, .18);
+}
+
+.calendar-nav:focus-visible {
+  outline: 1px solid var(--amber);
+  outline-offset: 2px;
 }

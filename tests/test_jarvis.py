@@ -269,6 +269,9 @@ class WebInterfaceTests(unittest.TestCase):
                     page = response.read().decode("utf-8")
                     self.assertIn("Privacidade:", page)
                     self.assertIn("não é gravado em arquivo", page)
+                    self.assertIn("background: #050608", page)
+                    self.assertIn("background: #ffb000", page)
+                    self.assertIn("textarea:focus-visible", page)
 
                 with post_json(
                     f"{base_url}api/chat",
