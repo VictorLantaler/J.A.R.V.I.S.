@@ -1843,12 +1843,12 @@ body {
   .core-wrap:fullscreen { animation: none; }
 }
 
-/* Arc Reactor image replacement */
+/* Three.js Arc Reactor marks */
 .reactor-mark.brand-symbol,
 .reactor-mark.identity-glyph {
   border: 0;
-  border-radius: 0;
-  background: transparent;
+  border-radius: 50%;
+  background: none;
   box-shadow: none;
   overflow: visible;
   animation: none;
@@ -1865,8 +1865,7 @@ body {
   display: none;
 }
 
-.reactor-mark.brand-symbol > img,
-.reactor-mark.identity-glyph > img {
+.reactor-mark .jarvis-reactor-image {
   display: block;
   width: 100%;
   height: 100%;
@@ -1874,6 +1873,18 @@ body {
   filter:
     drop-shadow(0 0 4px rgba(255, 200, 87, .5))
     drop-shadow(0 0 10px rgba(217, 154, 54, .24));
+}
+
+.reactor-mark .arc-reactor-canvas {
+  display: none;
+  width: 100%;
+  height: 100%;
+  background: transparent;
+  filter: drop-shadow(0 0 5px rgba(255, 177, 64, .34));
+}
+
+.reactor-mark .arc-reactor-canvas[hidden] {
+  display: none;
 }
 
 .brand-symbol {
@@ -6590,10 +6601,6 @@ textarea::placeholder,
   color: var(--amber);
 }
 
-.brand-symbol img {
-  filter: sepia(.35) saturate(.78) hue-rotate(-8deg) brightness(.9);
-}
-
 button:focus-visible,
 input:focus-visible,
 select:focus-visible,
@@ -7333,6 +7340,15 @@ body,
   text-align: left;
 }
 
+.intel-model-select:disabled {
+  cursor: not-allowed;
+  opacity: .7;
+}
+
+.intel-model-select:disabled .intel-model-card-copy small {
+  color: #ffcf84;
+}
+
 .intel-model-preview {
   display: block;
   width: 48px;
@@ -7487,7 +7503,7 @@ body,
   display: block;
   width: 100%;
   height: 100%;
-  pointer-events: none;
+  pointer-events: auto;
 }
 
 .intel-viewer-fallback {
@@ -7497,7 +7513,16 @@ body,
   color: var(--intel-pale);
   font-size: 8px;
   line-height: 1.6;
+  pointer-events: none;
   text-align: center;
+}
+
+.app-shell[data-environment="intelligence"] .intel-model-viewport:fullscreen {
+  width: 100vw;
+  height: 100vh;
+  min-height: 100vh;
+  border: 0;
+  background: #02070c;
 }
 
 .intel-viewer-coordinates {
@@ -7520,6 +7545,9 @@ body,
   right: 10px;
   bottom: 10px;
   display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  max-width: 220px;
   gap: 4px;
 }
 
@@ -7564,8 +7592,20 @@ body,
   gap: 4px;
 }
 
+.intel-mode-controls {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  max-width: 70%;
+}
+
 .intel-mode-button {
   padding-inline: 7px;
+}
+
+.intel-mode-button:disabled,
+.intel-view-controls button:disabled {
+  cursor: not-allowed;
+  opacity: .45;
 }
 
 .intel-analysis-panel {
@@ -7624,6 +7664,12 @@ body,
   margin-top: 5px;
 }
 
+.intel-component-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 24px;
+  gap: 3px;
+}
+
 .intel-component {
   display: grid;
   gap: 3px;
@@ -7635,6 +7681,18 @@ body,
   color: var(--intel-white);
   cursor: pointer;
   text-align: left;
+}
+
+.intel-component-visibility {
+  align-self: stretch;
+  border: 1px solid rgba(59, 217, 255, .16);
+  background: rgba(3, 12, 18, .52);
+  color: var(--intel-cyan);
+  cursor: pointer;
+}
+
+.intel-component-visibility[aria-pressed="true"] {
+  color: #ffcf84;
 }
 
 .intel-component:hover,
@@ -8234,7 +8292,7 @@ body,
 }
 
 .app-shell .brand-symbol,
-.app-shell .brand-symbol img {
+.app-shell .brand-symbol .arc-reactor-canvas {
   transition: border-color .45s ease, box-shadow .45s ease, filter .45s ease;
 }
 
@@ -8272,12 +8330,16 @@ body,
 }
 
 .app-shell[data-environment="intelligence"] .brand-symbol {
-  border-color: rgba(67, 223, 255, .78);
-  box-shadow: 0 0 22px rgba(67, 223, 255, .14);
+  box-shadow: none;
 }
 
-.app-shell[data-environment="intelligence"] .brand-symbol img {
-  filter: hue-rotate(155deg) saturate(1.2);
+.app-shell[data-environment="intelligence"] .brand-symbol .arc-reactor-canvas {
+  display: block;
+  filter: drop-shadow(0 0 5px rgba(46, 213, 255, .48));
+}
+
+.app-shell[data-environment="intelligence"] .brand-symbol .jarvis-reactor-image {
+  display: none;
 }
 
 .app-shell[data-environment="intelligence"] .topbar-center,
@@ -8430,5 +8492,6 @@ body,
   .app-shell .brand-name > span,
   .app-shell[data-environment="intelligence"] #interface-atmosphere-canvas {
     transition: none;
+    animation: none;
   }
 }

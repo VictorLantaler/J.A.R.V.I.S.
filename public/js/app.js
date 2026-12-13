@@ -1,5 +1,6 @@
 import { gsap } from "/vendor/gsap/index.js";
 import { createAmbientHologram } from "./ambient-hologram.js";
+import { createArcReactorMark } from "./arc-reactor.js";
 import { createInterfaceAtmosphere } from "./interface-atmosphere.js";
 import { createIntelligenceLab } from "./intelligence-lab.js";
 import { createPrecisionReactor } from "./precision-reactor.js";
@@ -1810,6 +1811,15 @@ function initializeBootSequence() {
 
 function initializePrecisionReactor() {
   let coreStarted = false;
+  document.querySelectorAll("[data-arc-reactor-mark]").forEach((canvas) => {
+    try {
+      createArcReactorMark(canvas);
+    } catch (error) {
+      canvas.hidden = true;
+      console.error("Não foi possível iniciar o Arc Reactor 3D.", error);
+      showToast(`Arc Reactor indisponível: ${error.message}`);
+    }
+  });
   try {
     interfaceAtmosphere = createInterfaceAtmosphere(atmosphereCanvas);
     interfaceAtmosphere.setState(currentState);

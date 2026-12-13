@@ -1,6 +1,16 @@
 import * as THREE from "/vendor/three/build/three.module.js";
 import { GLTFLoader } from "/vendor/three/examples/jsm/loaders/GLTFLoader.js";
+import { DRACOLoader } from "/vendor/three/examples/jsm/loaders/DRACOLoader.js";
+import { KTX2Loader } from "/vendor/three/examples/jsm/loaders/KTX2Loader.js";
 import { clone as cloneSkinnedModel } from "/vendor/three/examples/jsm/utils/SkeletonUtils.js";
+import { MeshoptDecoder } from "/vendor/three/examples/jsm/libs/meshopt_decoder.module.js";
+import { OrbitControls } from "/vendor/three/examples/jsm/controls/OrbitControls.js";
+import { RoomEnvironment } from "/vendor/three/examples/jsm/environments/RoomEnvironment.js";
+import { EffectComposer } from "/vendor/three/examples/jsm/postprocessing/EffectComposer.js";
+import { RenderPass } from "/vendor/three/examples/jsm/postprocessing/RenderPass.js";
+import { SSAOPass } from "/vendor/three/examples/jsm/postprocessing/SSAOPass.js";
+import { UnrealBloomPass } from "/vendor/three/examples/jsm/postprocessing/UnrealBloomPass.js";
+import { OutputPass } from "/vendor/three/examples/jsm/postprocessing/OutputPass.js";
 
 const COLORS = Object.freeze({
   background: 0x02070c,
@@ -8,7 +18,6 @@ const COLORS = Object.freeze({
   blue: 0x087fb8,
   pale: 0x9beeff,
   white: 0xe9fbff,
-  dark: 0x0b2433,
 });
 
 const CATEGORIES = Object.freeze({
@@ -20,385 +29,80 @@ const CATEGORIES = Object.freeze({
   architecture: "ARQUITETURA",
   technology: "TECNOLOGIA",
   science: "CIÊNCIA",
-  objects: "OBJETOS",
   imported: "IMPORTADOS",
 });
 
 const MODEL_CATALOG = [
-  {
-    id: "anatomy-torso",
-    name: "TORSO HUMANO — ESQUEMA",
-    categoryId: "anatomy",
-    description: "Representação 3D esquemática de um torso humano, criada proceduralmente para exploração visual. Não é um modelo médico nem uma referência anatómica validada.",
-    components: [
-      { id: "head", name: "Cabeça", description: "Volume esférico usado para representar a cabeça nesta composição esquemática." },
-      { id: "thorax", name: "Tórax", description: "Conjunto visual que representa a região superior do torso; sem detalhe anatómico validado." },
-      { id: "spine", name: "Coluna", description: "Eixo segmentado representativo incluído no modelo visual." },
-      { id: "arms", name: "Membros superiores", description: "Geometria articulada representativa dos braços, sem proporções clínicas." },
-      { id: "legs", name: "Membros inferiores", description: "Geometria representativa das pernas, sem proporções clínicas." },
-    ],
-    keywords: ["corpo", "humano", "anatomia", "torso"],
-  },
-  {
-    id: "gear-train",
-    name: "CONJUNTO DE ENGRENAGENS",
-    categoryId: "engineering",
-    description: "Duas engrenagens e um eixo montados como uma composição geométrica procedural. Não representa um mecanismo dimensionado ou validado.",
-    components: [
-      { id: "frame", name: "Estrutura", description: "Placa visual que suporta os elementos geométricos do conjunto." },
-      { id: "gear-a", name: "Engrenagem A", description: "Roda dentada geométrica da composição; não há dados de módulo, passo ou tolerância." },
-      { id: "gear-b", name: "Engrenagem B", description: "Segunda roda dentada geométrica; relação mecânica não especificada." },
-      { id: "axle", name: "Eixo", description: "Cilindro central representativo; material e dimensões não fornecidos." },
-    ],
-    keywords: ["engenharia", "mecânica", "engrenagem", "eixo"],
-    animation: "gears",
-  },
-  {
-    id: "automobile",
-    name: "AUTOMÓVEL — ESQUEMA",
-    categoryId: "automotive",
-    description: "Modelo geométrico simplificado de um automóvel, composto por carroçaria, cabine, chassis e rodas. Sem marca, escala ou especificações reais.",
-    components: [
-      { id: "chassis", name: "Chassis", description: "Base geométrica que representa o chassis do modelo." },
-      { id: "body", name: "Carroçaria", description: "Volume exterior simplificado da carroçaria." },
-      { id: "cabin", name: "Cabine", description: "Volume superior representativo da cabine e dos vidros." },
-      { id: "wheels", name: "Rodas", description: "Quatro cilindros usados como representação visual das rodas." },
-    ],
-    keywords: ["carro", "automóvel", "veículo", "automotive"],
-  },
-  {
-    id: "aircraft",
-    name: "AERONAVE — ESQUEMA",
-    categoryId: "aviation",
-    description: "Representação procedural simplificada de uma aeronave com fuselagem, asas, empenagem e motores. Não corresponde a um projeto aeronáutico real.",
-    components: [
-      { id: "fuselage", name: "Fuselagem", description: "Corpo central cilíndrico da representação." },
-      { id: "wings", name: "Asas", description: "Superfícies planas representativas; perfil e aerodinâmica não modelados." },
-      { id: "tail", name: "Empenagem", description: "Conjunto visual da cauda da aeronave." },
-      { id: "engines", name: "Motores", description: "Volumes cilíndricos representativos; sem dados de propulsão." },
-    ],
-    keywords: ["avião", "aeronave", "asas", "aviação"],
-  },
-  {
-    id: "satellite",
-    name: "SATÉLITE — ESQUEMA",
-    categoryId: "aerospace",
-    description: "Composição espacial procedural com corpo central, painéis e antena. Não representa um satélite real nem especificações de missão.",
-    components: [
-      { id: "bus", name: "Corpo central", description: "Módulo geométrico central da composição." },
-      { id: "solar-arrays", name: "Painéis", description: "Duas superfícies representativas; capacidade ou desempenho não especificados." },
-      { id: "antenna", name: "Antena", description: "Elemento visual parabólico; frequência e função não informadas." },
-    ],
-    keywords: ["espaço", "satélite", "aeroespacial", "painéis solares"],
-  },
-  {
-    id: "tower",
-    name: "TORRE — ESTUDO ARQUITETÓNICO",
-    categoryId: "architecture",
-    description: "Estudo volumétrico procedural de uma torre com pisos, pilares e fachada. Sem escala, localização ou autoria arquitetónica associada.",
-    components: [
-      { id: "foundation", name: "Base", description: "Plataforma inferior que representa a base do volume." },
-      { id: "floors", name: "Pisos", description: "Lajes horizontais usadas para visualizar níveis do edifício." },
-      { id: "columns", name: "Pilares", description: "Elementos verticais da composição estrutural esquemática." },
-      { id: "facade", name: "Fachada", description: "Painéis exteriores decorativos do estudo volumétrico." },
-    ],
-    keywords: ["edifício", "arquitetura", "torre", "construção"],
-  },
-  {
-    id: "server-rack",
-    name: "BASTIDOR DE COMPUTAÇÃO",
-    categoryId: "technology",
-    description: "Bastidor procedural com módulos visuais empilhados. Não representa hardware comercial nem características de processamento.",
-    components: [
-      { id: "rack", name: "Estrutura", description: "Caixa exterior representativa do bastidor." },
-      { id: "modules", name: "Módulos", description: "Bandejas geométricas usadas para representar unidades empilhadas." },
-      { id: "indicators", name: "Indicadores", description: "Pontos luminosos decorativos, sem ligação a telemetria real." },
-    ],
-    keywords: ["computador", "servidor", "tecnologia", "hardware"],
-  },
-  {
-    id: "abstract-molecule",
-    name: "ESTRUTURA MOLECULAR — ABSTRATA",
-    categoryId: "science",
-    description: "Esquema 3D abstrato de esferas ligadas por segmentos. Não identifica um composto ou estrutura química específica.",
-    components: [
-      { id: "atoms", name: "Nós", description: "Esferas geométricas abstratas; não correspondem a elementos químicos identificados." },
-      { id: "bonds", name: "Ligações", description: "Segmentos visuais entre os nós; não indicam ângulos ou comprimentos moleculares reais." },
-    ],
-    keywords: ["molécula", "ciência", "átomo", "química"],
-  },
-  {
-    id: "camera",
-    name: "CÂMARA — ESQUEMA",
-    categoryId: "objects",
-    description: "Objeto procedural composto por corpo, lente e controlos visuais. Não representa um produto nem especificações óticas.",
-    components: [
-      { id: "camera-body", name: "Corpo", description: "Volume principal da representação da câmara." },
-      { id: "lens", name: "Lente", description: "Cilindro frontal usado para representar a lente; parâmetros óticos não disponíveis." },
-      { id: "controls", name: "Controlos", description: "Elementos geométricos decorativos, sem função eletrónica." },
-    ],
-    keywords: ["câmara", "camera", "objeto", "lente"],
-  },
+  { id: "anatomy", categoryId: "anatomy", keywords: ["humano", "anatomia"] },
+  { id: "engineering", categoryId: "engineering", keywords: ["engenharia", "mecânica"] },
+  { id: "automotive", categoryId: "automotive", keywords: ["carro", "automóvel"] },
+  { id: "aviation", categoryId: "aviation", keywords: ["aeronave", "aviação"] },
+  { id: "aerospace", categoryId: "aerospace", keywords: ["espaço", "aeroespacial"] },
+  { id: "architecture", categoryId: "architecture", keywords: ["edifício", "arquitetura"] },
+  { id: "technology", categoryId: "technology", keywords: ["computador", "tecnologia"] },
+  { id: "science", categoryId: "science", keywords: ["molécula", "ciência"] },
 ];
 
-function createMaterial(color, emissiveIntensity = 0.075) {
-  return new THREE.MeshStandardMaterial({
-    color,
-    metalness: 0.62,
-    roughness: 0.34,
-    emissive: color,
-    emissiveIntensity,
-  });
-}
-
-function addMesh(part, geometry, color, position = [0, 0, 0], rotation = [0, 0, 0]) {
-  const mesh = new THREE.Mesh(geometry, createMaterial(color));
-  mesh.position.set(...position);
-  mesh.rotation.set(...rotation);
-  mesh.userData.componentId = part.userData.componentId;
-  part.add(mesh);
-  return mesh;
-}
-
-function makeBox(part, position, size, color = COLORS.blue, rotation = [0, 0, 0]) {
-  return addMesh(part, new THREE.BoxGeometry(...size), color, position, rotation);
-}
-
-function makeSphere(part, position, scale, color = COLORS.cyan, radius = 1) {
-  const mesh = addMesh(part, new THREE.SphereGeometry(radius, 18, 14), color, position);
-  mesh.scale.set(...scale);
-  return mesh;
-}
-
-function makeCylinder(part, position, radiusTop, radiusBottom, height, color = COLORS.blue, rotation = [0, 0, 0]) {
-  return addMesh(
-    part,
-    new THREE.CylinderGeometry(radiusTop, radiusBottom, height, 18),
-    color,
-    position,
-    rotation,
-  );
-}
-
-function makeSegment(part, start, end, radius, color = COLORS.pale) {
-  const from = new THREE.Vector3(...start);
-  const to = new THREE.Vector3(...end);
-  const direction = to.clone().sub(from);
-  const mesh = addMesh(
-    part,
-    new THREE.CylinderGeometry(radius * 0.82, radius, direction.length(), 12),
-    color,
-    from.clone().add(to).multiplyScalar(0.5).toArray(),
-  );
-  mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), direction.normalize());
-  return mesh;
-}
-
-function createModelGroup(modelId) {
-  const root = new THREE.Group();
-  const parts = new Map();
-  const part = (id, position = [0, 0, 0], spread = [0, 0, 0]) => {
-    const node = new THREE.Group();
-    node.position.set(...position);
-    node.userData.componentId = id;
-    node.userData.restPosition = node.position.clone();
-    node.userData.explodeOffset = new THREE.Vector3(...spread);
-    parts.set(id, node);
-    root.add(node);
-    return node;
-  };
-
-  if (modelId === "anatomy-torso") {
-    const head = part("head", [0, 1.28, 0], [0, 0.35, 0]);
-    makeSphere(head, [0, 0, 0], [0.34, 0.42, 0.3], COLORS.pale);
-    const thorax = part("thorax", [0, 0.2, 0], [0, 0.15, 0]);
-    makeSphere(thorax, [0, 0, 0], [0.56, 0.74, 0.32], COLORS.blue);
-    makeBox(thorax, [0, -0.58, 0], [0.72, 0.28, 0.4], COLORS.dark);
-    for (let index = 0; index < 5; index += 1) {
-      const rib = new THREE.TorusGeometry(0.34 + index * 0.025, 0.018, 6, 24, Math.PI);
-      addMesh(thorax, rib, COLORS.cyan, [0, 0.26 - index * 0.13, 0.12], [0, 0, Math.PI]);
-    }
-    const spine = part("spine", [0, 0.14, 0.24], [0, 0, 0.35]);
-    for (let index = 0; index < 7; index += 1) {
-      makeSphere(spine, [0, 0.46 - index * 0.14, 0], [0.09, 0.07, 0.08], COLORS.white, 0.55);
-    }
-    const arms = part("arms", [0, 0.2, 0], [0.32, 0, 0]);
-    makeSegment(arms, [-0.48, 0.38, 0], [-0.78, -0.24, 0], 0.1);
-    makeSegment(arms, [0.48, 0.38, 0], [0.78, -0.24, 0], 0.1);
-    makeSegment(arms, [-0.78, -0.24, 0], [-0.92, -0.78, 0], 0.075, COLORS.cyan);
-    makeSegment(arms, [0.78, -0.24, 0], [0.92, -0.78, 0], 0.075, COLORS.cyan);
-    const legs = part("legs", [0, -0.68, 0], [0, -0.34, 0]);
-    makeSegment(legs, [-0.2, 0, 0], [-0.28, -0.68, 0], 0.12);
-    makeSegment(legs, [0.2, 0, 0], [0.28, -0.68, 0], 0.12);
-    makeSegment(legs, [-0.28, -0.68, 0], [-0.32, -1.35, 0], 0.09, COLORS.cyan);
-    makeSegment(legs, [0.28, -0.68, 0], [0.32, -1.35, 0], 0.09, COLORS.cyan);
-  } else if (modelId === "gear-train") {
-    const frame = part("frame", [0, 0, -0.18], [0, 0, -0.3]);
-    makeBox(frame, [0, 0, 0], [2.4, 1.65, 0.12], COLORS.dark);
-    const createGear = (id, position, radius, color, spread) => {
-      const gear = part(id, position, spread);
-      makeCylinder(gear, [0, 0, 0], radius, radius, 0.14, color, [Math.PI / 2, 0, 0]);
-      addMesh(gear, new THREE.TorusGeometry(radius * 0.62, 0.035, 8, 24), COLORS.pale, [0, 0, 0.09]);
-      makeCylinder(gear, [0, 0, 0.11], radius * 0.22, radius * 0.22, 0.12, COLORS.white, [Math.PI / 2, 0, 0]);
-      for (let index = 0; index < 10; index += 1) {
-        const angle = index * Math.PI * 2 / 10;
-        makeBox(
-          gear,
-          [Math.cos(angle) * radius, Math.sin(angle) * radius, 0],
-          [0.24, 0.12, 0.16],
-          color,
-          [0, 0, angle],
-        );
-      }
-      return gear;
-    };
-    createGear("gear-a", [-0.48, 0.15, 0.12], 0.56, COLORS.cyan, [-0.18, 0.14, 0.18]);
-    createGear("gear-b", [0.58, -0.18, 0.12], 0.4, COLORS.pale, [0.18, -0.14, 0.18]);
-    const axle = part("axle", [0, 0, 0.12], [0, 0, 0.42]);
-    makeCylinder(axle, [0, 0, 0], 0.09, 0.09, 0.55, COLORS.white);
-  } else if (modelId === "automobile") {
-    const chassis = part("chassis", [0, -0.24, 0], [0, -0.26, 0]);
-    makeBox(chassis, [0, 0, 0], [2.3, 0.22, 0.9], COLORS.dark);
-    const body = part("body", [0, -0.04, 0], [0, 0.12, 0]);
-    makeBox(body, [0, 0, 0], [2.2, 0.3, 1.02], COLORS.blue);
-    makeBox(body, [0.78, 0.13, 0], [0.42, 0.12, 1.08], COLORS.cyan);
-    const cabin = part("cabin", [-0.08, 0.32, 0], [0, 0.34, 0]);
-    makeBox(cabin, [0, 0, 0], [1.12, 0.48, 0.82], COLORS.pale);
-    makeBox(cabin, [0, -0.02, 0.42], [0.82, 0.29, 0.025], COLORS.dark);
-    const wheels = part("wheels", [0, -0.23, 0], [0, -0.1, 0]);
-    for (const x of [-0.78, 0.78]) {
-      for (const z of [-0.48, 0.48]) {
-        makeCylinder(wheels, [x, -0.19, z], 0.25, 0.25, 0.15, COLORS.dark, [Math.PI / 2, 0, 0]);
-        makeCylinder(wheels, [x, -0.19, z * 1.08], 0.1, 0.1, 0.17, COLORS.cyan, [Math.PI / 2, 0, 0]);
-      }
-    }
-  } else if (modelId === "aircraft") {
-    const fuselage = part("fuselage", [0, 0, 0], [0, 0, 0.32]);
-    makeCylinder(fuselage, [0, 0, 0], 0.17, 0.22, 2.2, COLORS.pale, [Math.PI / 2, 0, 0]);
-    makeSphere(fuselage, [0, 0, 1.08], [0.17, 0.17, 0.28], COLORS.white);
-    const wings = part("wings", [0, -0.05, 0], [0.35, 0, 0]);
-    makeBox(wings, [0, 0, 0.12], [2.6, 0.09, 0.48], COLORS.cyan);
-    makeBox(wings, [0, 0, 0.4], [0.36, 0.07, 0.52], COLORS.blue);
-    const tail = part("tail", [0, 0.1, -0.86], [0, 0.25, -0.2]);
-    makeBox(tail, [0, 0, 0], [0.88, 0.07, 0.3], COLORS.blue);
-    makeBox(tail, [0, 0.2, -0.04], [0.08, 0.48, 0.24], COLORS.pale);
-    const engines = part("engines", [0, -0.18, 0.1], [0, -0.3, 0]);
-    makeCylinder(engines, [-0.63, 0, 0], 0.12, 0.15, 0.58, COLORS.dark, [Math.PI / 2, 0, 0]);
-    makeCylinder(engines, [0.63, 0, 0], 0.12, 0.15, 0.58, COLORS.dark, [Math.PI / 2, 0, 0]);
-  } else if (modelId === "satellite") {
-    const bus = part("bus", [0, 0, 0], [0, 0, 0.3]);
-    makeBox(bus, [0, 0, 0], [0.72, 0.78, 0.62], COLORS.blue);
-    makeBox(bus, [0, 0, 0.33], [0.42, 0.46, 0.04], COLORS.pale);
-    const arrays = part("solar-arrays", [0, 0, 0], [0.55, 0, 0]);
-    makeBox(arrays, [-1.03, 0, 0], [0.88, 0.72, 0.06], COLORS.dark);
-    makeBox(arrays, [1.03, 0, 0], [0.88, 0.72, 0.06], COLORS.dark);
-    for (const x of [-1.03, 1.03]) {
-      for (let index = -2; index <= 2; index += 1) {
-        makeBox(arrays, [x + index * 0.14, 0, 0.04], [0.018, 0.68, 0.018], COLORS.cyan);
-      }
-      makeBox(arrays, [x, 0, 0.04], [0.82, 0.018, 0.018], COLORS.cyan);
-    }
-    const antenna = part("antenna", [0, 0.22, 0.36], [0, 0.42, 0.32]);
-    makeSegment(antenna, [0, 0, 0], [0, 0.62, 0], 0.025, COLORS.white);
-    addMesh(antenna, new THREE.SphereGeometry(0.3, 20, 12, 0, Math.PI * 2, 0, Math.PI / 2), COLORS.pale, [0, 0.68, 0]);
-  } else if (modelId === "tower") {
-    const foundation = part("foundation", [0, -0.88, 0], [0, -0.24, 0]);
-    makeBox(foundation, [0, 0, 0], [1.48, 0.18, 1.08], COLORS.dark);
-    const floors = part("floors", [0, 0.16, 0], [0, 0.22, 0]);
-    for (let level = 0; level < 5; level += 1) {
-      makeBox(floors, [0, level * 0.34 - 0.78, 0], [1.2, 0.075, 0.82], level % 2 ? COLORS.blue : COLORS.pale);
-    }
-    const columns = part("columns", [0, 0.16, 0], [0.3, 0, 0]);
-    for (const x of [-0.48, 0.48]) {
-      for (const z of [-0.31, 0.31]) {
-        makeCylinder(columns, [x, 0, z], 0.045, 0.045, 1.72, COLORS.cyan);
-      }
-    }
-    const facade = part("facade", [0, 0.18, 0], [-0.28, 0, 0]);
-    for (let level = 0; level < 5; level += 1) {
-      makeBox(facade, [0, level * 0.34 - 0.76, 0.43], [0.76, 0.18, 0.035], COLORS.dark);
-    }
-  } else if (modelId === "server-rack") {
-    const rack = part("rack", [0, 0, 0], [0, 0, 0.32]);
-    makeBox(rack, [0, 0, 0], [1.3, 2.3, 0.62], COLORS.dark);
-    makeBox(rack, [0, 0, 0.33], [1.08, 2.1, 0.06], COLORS.blue);
-    const modules = part("modules", [0, 0, 0.4], [0, 0.35, 0.25]);
-    for (let index = 0; index < 5; index += 1) {
-      makeBox(modules, [0, 0.72 - index * 0.36, 0], [0.88, 0.24, 0.06], COLORS.dark);
-      makeBox(modules, [-0.28, 0.72 - index * 0.36, 0.04], [0.22, 0.06, 0.025], COLORS.pale);
-    }
-    const indicators = part("indicators", [0.43, 0, 0.48], [0.25, 0, 0.48]);
-    for (let index = 0; index < 5; index += 1) {
-      makeSphere(indicators, [0, 0.72 - index * 0.36, 0], [0.045, 0.045, 0.025], COLORS.white, 0.7);
-    }
-  } else if (modelId === "abstract-molecule") {
-    const bonds = part("bonds", [0, 0, 0], [0, 0, 0.25]);
-    const atoms = part("atoms", [0, 0, 0], [0, 0, 0.48]);
-    const points = [
-      [0, 0.8, 0],
-      [-0.78, 0.25, 0.1],
-      [0.78, 0.25, -0.08],
-      [-0.5, -0.6, -0.12],
-      [0.55, -0.68, 0.1],
-      [0, -0.05, 0.38],
-    ];
-    for (const [index, point] of points.entries()) {
-      makeSphere(atoms, point, [0.22, 0.22, 0.22], index % 2 ? COLORS.cyan : COLORS.pale);
-    }
-    for (const [start, end] of [[0, 1], [0, 2], [1, 3], [2, 4], [3, 5], [4, 5], [1, 5], [2, 5]]) {
-      makeSegment(bonds, points[start], points[end], 0.035, COLORS.white);
-    }
-  } else if (modelId === "camera") {
-    const body = part("camera-body", [0, 0, 0], [0, 0, 0.28]);
-    makeBox(body, [0, 0, 0], [1.62, 1.02, 0.56], COLORS.blue);
-    makeBox(body, [-0.48, 0.62, 0], [0.54, 0.22, 0.42], COLORS.dark);
-    const lens = part("lens", [0, 0, 0.38], [0, 0, 0.52]);
-    makeCylinder(lens, [0, 0, 0.26], 0.34, 0.43, 0.62, COLORS.dark, [Math.PI / 2, 0, 0]);
-    makeCylinder(lens, [0, 0, 0.59], 0.25, 0.25, 0.06, COLORS.cyan, [Math.PI / 2, 0, 0]);
-    const controls = part("controls", [0.42, 0.56, 0], [0.32, 0.28, 0]);
-    makeCylinder(controls, [0, 0, 0], 0.14, 0.14, 0.12, COLORS.pale);
-    makeSphere(controls, [-0.53, 0.02, 0], [0.06, 0.06, 0.04], COLORS.white, 0.7);
-  }
-
-  const bounds = new THREE.Box3().setFromObject(root);
-  const size = bounds.getSize(new THREE.Vector3());
-  const maxDimension = Math.max(size.x, size.y, size.z);
-  if (!Number.isFinite(maxDimension) || maxDimension <= 0) {
-    throw new Error(`O modelo esquemático "${modelId}" não contém geometria visível.`);
-  }
-  const center = bounds.getCenter(new THREE.Vector3());
-  root.scale.setScalar(2.7 / maxDimension);
-  root.position.copy(center).multiplyScalar(-root.scale.x);
-  root.userData.boundsSize = size.multiplyScalar(root.scale.x);
-
-  return { root, parts };
-}
-
 function addSceneLights(scene) {
-  scene.add(new THREE.HemisphereLight(0xbdefff, 0x06121b, 1.55));
+  scene.add(new THREE.HemisphereLight(0xbdefff, 0x06121b, 1.1));
   const key = new THREE.DirectionalLight(COLORS.white, 2.25);
   key.position.set(3.2, 4.2, 5.2);
+  key.castShadow = true;
+  key.shadow.mapSize.set(1024, 1024);
+  key.shadow.camera.near = 0.1;
+  key.shadow.camera.far = 16;
+  key.shadow.bias = -0.0002;
   scene.add(key);
-  const rim = new THREE.PointLight(COLORS.cyan, 36, 10);
+  const rim = new THREE.PointLight(COLORS.cyan, 24, 10);
   rim.position.set(-2.2, 1.4, -2.6);
   scene.add(rim);
-  const fill = new THREE.PointLight(COLORS.blue, 18, 8);
+  const fill = new THREE.PointLight(COLORS.blue, 12, 8);
   fill.position.set(2.3, -1.3, 3);
   scene.add(fill);
+  const floor = new THREE.Mesh(
+    new THREE.PlaneGeometry(200, 200),
+    new THREE.ShadowMaterial({ opacity: 0.18 }),
+  );
+  floor.rotation.x = -Math.PI / 2;
+  floor.position.y = -1.4;
+  floor.receiveShadow = true;
+  floor.userData.isEnvironment = true;
+  scene.add(floor);
 }
 
 function normalizeText(text) {
   return text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 }
 
+function createUnavailableCatalog() {
+  return MODEL_CATALOG.map(({ id, categoryId, keywords }) => ({
+      id,
+      name: `${CATEGORIES[categoryId]} — MODELO NÃO DISPONÍVEL`,
+      categoryId,
+      description: "Nenhum modelo 3D real com licença e ficheiro local verificados está disponível nesta categoria. Importe um GLB/glTF para explorar.",
+      components: [],
+      keywords,
+      available: false,
+      source: "SEM ASSET 3D LOCAL VERIFICADO",
+    }));
+}
+
 function disposeInstance(root, disposeGeometry) {
+  const geometries = new Set();
+  const materials = new Set();
   root.traverse((node) => {
     if (!node.isMesh) return;
-    if (disposeGeometry) node.geometry.dispose();
-    for (const material of Array.isArray(node.material) ? node.material : [node.material]) {
-      material.dispose();
-    }
+    if (disposeGeometry) geometries.add(node.geometry);
+    for (const material of [
+      ...(Array.isArray(node.material) ? node.material : [node.material]),
+      ...(Array.isArray(node.userData.originalMaterial)
+        ? node.userData.originalMaterial
+        : node.userData.originalMaterial ? [node.userData.originalMaterial] : []),
+    ]) materials.add(material);
   });
+  geometries.forEach((geometry) => geometry.dispose());
+  materials.forEach((material) => material.dispose());
+  root.userData.animationMixer?.stopAllAction();
 }
 
 function prepareImportedInstance(model) {
@@ -433,12 +137,24 @@ function prepareImportedInstance(model) {
       : new THREE.Vector3(Math.cos(index * 2.4), Math.sin(index * 2.4), index % 2 ? 0.5 : -0.5).normalize();
     node.userData.explodeOffset = explodeDirection.multiplyScalar(0.32 / root.scale.x);
     node.userData.targetPosition = node.userData.restPosition.clone();
+    const materialNames = new Set();
+    node.traverse((child) => {
+      if (!child.isMesh) return;
+      const sourceMaterials = Array.isArray(child.material) ? child.material : [child.material];
+      sourceMaterials.forEach((material) => {
+        if (material.name.trim()) materialNames.add(material.name.trim());
+      });
+    });
+    component.materials = [...materialNames];
     node.traverse((child) => {
       if (child.isMesh) {
         child.userData.componentId = component.id;
         child.material = Array.isArray(child.material)
           ? child.material.map((material) => material.clone())
           : child.material.clone();
+        child.userData.originalMaterial = child.material;
+        child.castShadow = true;
+        child.receiveShadow = true;
       }
     });
     parts.set(component.id, node);
@@ -454,6 +170,9 @@ function prepareImportedInstance(model) {
         child.material = Array.isArray(child.material)
           ? child.material.map((material) => material.clone())
           : child.material.clone();
+        child.userData.originalMaterial = child.material;
+        child.castShadow = true;
+        child.receiveShadow = true;
       }
     });
     parts.set("scene", importedScene);
@@ -468,7 +187,7 @@ function prepareImportedInstance(model) {
 
 function createInstance(model) {
   if (model.importedScene) return prepareImportedInstance(model);
-  return createModelGroup(model.id);
+  throw new Error("Este registo não tem um modelo 3D real associado.");
 }
 
 export function createIntelligenceLab(root) {
@@ -490,6 +209,8 @@ export function createIntelligenceLab(root) {
     viewerTitle: element("#intel-viewer-title"),
     viewerMode: element("#intel-viewer-mode"),
     modelProvenance: element("#intel-model-provenance"),
+    selectedMaterials: element("#intel-selected-materials"),
+    relatedComponents: element("#intel-related-components"),
     search: element("#intel-model-search"),
     category: element("#intel-category-filter"),
     modelList: element("#intel-model-list"),
@@ -513,6 +234,10 @@ export function createIntelligenceLab(root) {
   };
 
   let renderer = null;
+  let composer = null;
+  let controls = null;
+  let dracoLoader = null;
+  let ktx2Loader = null;
   let scene = null;
   let camera = null;
   let selectedModel = null;
@@ -527,10 +252,10 @@ export function createIntelligenceLab(root) {
   let lastFrameTime = 0;
   let autoRotate = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   let exploded = false;
+  let viewMode = "realistic";
   let zoomDistance = 4.8;
   let fitDistance = 4.8;
   let zoomFactor = 1;
-  let dragState = null;
   let categoryFilter = "all";
   let libraryFilter = "all";
   let searchTerm = "";
@@ -541,10 +266,18 @@ export function createIntelligenceLab(root) {
   const favorites = new Set();
   const recentModels = [];
   const thumbnails = new Map();
-  const catalog = [...MODEL_CATALOG];
-  const loader = new GLTFLoader();
+  const hiddenComponents = new Set();
+  const catalog = createUnavailableCatalog();
   const raycaster = new THREE.Raycaster();
   const pointer = new THREE.Vector2();
+
+  function createModelLoader(manager) {
+    const modelLoader = new GLTFLoader(manager);
+    if (dracoLoader) modelLoader.setDRACOLoader(dracoLoader);
+    if (ktx2Loader) modelLoader.setKTX2Loader(ktx2Loader);
+    modelLoader.setMeshoptDecoder(MeshoptDecoder);
+    return modelLoader;
+  }
 
   try {
     renderer = new THREE.WebGLRenderer({
@@ -559,6 +292,8 @@ export function createIntelligenceLab(root) {
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.08;
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   } catch (error) {
     ui.rendererStatus.textContent = "WEBGL INDISPONÍVEL";
     ui.rendererFallback.hidden = false;
@@ -571,36 +306,66 @@ export function createIntelligenceLab(root) {
   camera = new THREE.PerspectiveCamera(38, 1, 0.1, 80);
   camera.position.set(0, 0.08, zoomDistance);
   camera.lookAt(0, 0, 0);
+  if (renderer) {
+    composer = new EffectComposer(renderer);
+    composer.addPass(new RenderPass(scene, camera));
+    const ambientOcclusion = new SSAOPass(scene, camera, 1, 1);
+    ambientOcclusion.kernelRadius = 8;
+    ambientOcclusion.minDistance = 0.001;
+    ambientOcclusion.maxDistance = 0.08;
+    composer.addPass(ambientOcclusion);
+    composer.addPass(new UnrealBloomPass(new THREE.Vector2(1, 1), 0.35, 0.45, 0.82));
+    composer.addPass(new OutputPass());
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    const roomEnvironment = new RoomEnvironment();
+    scene.environment = pmrem.fromScene(roomEnvironment, 0.04).texture;
+    scene.environmentIntensity = 0.72;
+    roomEnvironment.dispose();
+    pmrem.dispose();
+    dracoLoader = new DRACOLoader();
+    dracoLoader.setDecoderPath("/vendor/three/examples/jsm/libs/draco/");
+    ktx2Loader = new KTX2Loader();
+    ktx2Loader.setTranscoderPath("/vendor/three/examples/jsm/libs/basis/");
+    ktx2Loader.detectSupport(renderer);
+  }
+  if (renderer) {
+    controls = new OrbitControls(camera, ui.canvas);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.08;
+    controls.enablePan = true;
+    controls.autoRotate = autoRotate;
+    controls.autoRotateSpeed = 0.8;
+    controls.minDistance = 0.15;
+    controls.maxDistance = 40;
+  }
   ui.rendererStatus.textContent = renderer ? "WEBGL / ATIVO" : "WEBGL INDISPONÍVEL";
 
   function makeThumbnail(model) {
-    if (!renderer) return null;
+    if (!renderer || !model.importedScene) return null;
     const instance = createInstance(model);
     const previewScene = new THREE.Scene();
     addSceneLights(previewScene);
+    previewScene.environment = scene.environment;
+    previewScene.environmentIntensity = scene.environmentIntensity;
     previewScene.add(instance.root);
     const previewCamera = new THREE.PerspectiveCamera(39, 4 / 3, 0.1, 80);
     previewCamera.position.set(0, 0.06, 4.9);
     previewCamera.lookAt(0, 0, 0);
-    renderer.setSize(120, 90, false);
-    renderer.setClearColor(COLORS.background, 0);
-    renderer.clear();
-    renderer.render(previewScene, previewCamera);
-    const preview = renderer.domElement.toDataURL("image/png");
-    disposeInstance(instance.root, !instance.root.userData.isImported);
-    return preview;
-  }
-
-  function populateThumbnails() {
-    if (!renderer) return;
-    for (const model of catalog) {
-      thumbnails.set(model.id, makeThumbnail(model));
+    try {
+      renderer.setSize(120, 90, false);
+      renderer.setClearColor(COLORS.background, 0);
+      renderer.clear();
+      renderer.render(previewScene, previewCamera);
+      return renderer.domElement.toDataURL("image/png");
+    } finally {
+      renderer.setSize(Math.max(lastWidth, 1), Math.max(lastHeight, 1), false);
+      disposeInstance(instance.root, false);
     }
   }
 
   function setSelectedComponent(componentId) {
     selectedComponent = componentId;
-    ui.componentList.querySelectorAll("[data-component-id]").forEach((button) => {
+    ui.componentList.querySelectorAll("[data-select-component]").forEach((button) => {
       const isSelected = button.dataset.componentId === componentId;
       button.setAttribute("aria-pressed", String(isSelected));
       button.classList.toggle("is-selected", isSelected);
@@ -623,9 +388,25 @@ export function createIntelligenceLab(root) {
     });
     if (componentId) {
       const component = selectedModel?.components.find((item) => item.id === componentId);
-      if (component) ui.viewerMode.textContent = `DETALHE / ${component.name.toUpperCase()}`;
+      if (component) {
+        ui.viewerMode.textContent = `DETALHE / ${component.name.toUpperCase()}`;
+        ui.selectedDescription.textContent = `${component.description} Função: ${component.function ?? "não declarada no modelo"}.`;
+        ui.selectedMaterials.textContent = component.materials?.length
+          ? component.materials.join(", ")
+          : "Não declarados no modelo.";
+        ui.relatedComponents.textContent = component.relatedComponents?.length
+          ? component.relatedComponents.join(", ")
+          : "Não declarados no modelo.";
+      }
     } else {
-      ui.viewerMode.textContent = exploded ? "VISTA DETALHADA" : "VISTA COMPLETA";
+      ui.viewerMode.textContent = exploded ? "VISTA EXPLODIDA" : viewMode.toUpperCase();
+      if (selectedModel) {
+        ui.selectedDescription.textContent = selectedModel.description;
+        ui.selectedMaterials.textContent = selectedModel.materials?.length
+          ? selectedModel.materials.join(", ")
+          : "Não declarados no modelo.";
+        ui.relatedComponents.textContent = "Não declarados no modelo.";
+      }
     }
   }
 
@@ -633,19 +414,49 @@ export function createIntelligenceLab(root) {
     ui.componentList.replaceChildren();
     if (!selectedModel) return;
     ui.componentCount.textContent = String(selectedModel.components.length).padStart(2, "0");
+    if (selectedModel.components.length === 0) {
+      const empty = document.createElement("p");
+      empty.className = "intel-empty-state";
+      empty.textContent = "O modelo não declara componentes selecionáveis.";
+      ui.componentList.append(empty);
+      return;
+    }
     for (const component of selectedModel.components) {
+      const row = document.createElement("div");
+      row.className = "intel-component-row";
       const button = document.createElement("button");
       button.type = "button";
       button.className = "intel-component";
+      button.dataset.selectComponent = "";
       button.dataset.componentId = component.id;
-      button.setAttribute("aria-pressed", "false");
+      button.setAttribute("aria-pressed", String(component.id === selectedComponent));
       const label = document.createElement("span");
       label.textContent = component.name;
       const description = document.createElement("small");
       description.textContent = component.description;
       button.append(label, description);
       button.addEventListener("click", () => setSelectedComponent(component.id));
-      ui.componentList.append(button);
+      const visibility = document.createElement("button");
+      visibility.type = "button";
+      visibility.className = "intel-component-visibility";
+      visibility.dataset.hideComponent = "";
+      visibility.dataset.componentId = component.id;
+      visibility.setAttribute("aria-pressed", String(hiddenComponents.has(component.id)));
+      visibility.setAttribute(
+        "aria-label",
+        `${hiddenComponents.has(component.id) ? "Mostrar" : "Ocultar"} ${component.name}`,
+      );
+      visibility.textContent = hiddenComponents.has(component.id) ? "◉" : "◎";
+      visibility.addEventListener("click", () => {
+        const part = modelParts.get(component.id);
+        if (!part) return;
+        if (hiddenComponents.has(component.id)) hiddenComponents.delete(component.id);
+        else hiddenComponents.add(component.id);
+        part.visible = !hiddenComponents.has(component.id);
+        renderComponents();
+      });
+      row.append(button, visibility);
+      ui.componentList.append(row);
     }
   }
 
@@ -753,18 +564,19 @@ export function createIntelligenceLab(root) {
   }
 
   function updateSelectedModel(model, { recordRecent = true, announce = true } = {}) {
-    if (!model) return;
+    if (!model?.available || !model.importedScene) return;
     if (model.id === selectedModel?.id) return;
     if (modelRoot) {
       scene.remove(modelRoot);
-      disposeInstance(modelRoot, !modelRoot.userData.isImported);
+      disposeInstance(modelRoot, false);
     }
     selectedModel = model;
     selectedComponent = null;
     exploded = false;
+    hiddenComponents.clear();
     zoomFactor = 1;
-    ui.viewerMode.textContent = "VISTA COMPLETA";
-    const instance = renderer ? createInstance(model) : { root: new THREE.Group(), parts: new Map() };
+    viewMode = "realistic";
+    const instance = createInstance(model);
     modelRoot = instance.root;
     modelParts = instance.parts;
     const targetScale = modelRoot.scale.clone();
@@ -775,17 +587,24 @@ export function createIntelligenceLab(root) {
     modelRoot.userData.targetPosition = targetPosition;
     modelRoot.rotation.set(-0.06, 0, 0);
     if (renderer) scene.add(modelRoot);
+    ui.rendererFallback.hidden = true;
+    ui.actionButtons.forEach((button) => {
+      button.disabled = button.dataset.intelAction !== "fullscreen" && !renderer;
+    });
+    const explodedButton = root.querySelector('[data-intel-action="mode-exploded"]');
+    explodedButton.disabled = modelParts.size < 2;
+    explodedButton.title = modelParts.size < 2
+      ? "O modelo não declara componentes separáveis"
+      : "Separar visualmente os componentes declarados";
     updateCameraFit();
 
     ui.viewerTitle.textContent = model.name;
     ui.selectedName.textContent = model.name;
     ui.selectedCategory.textContent = CATEGORIES[model.categoryId] ?? CATEGORIES.imported;
     ui.selectedDescription.textContent = model.description;
-    ui.modelProvenance.textContent = model.source ?? "MODELO ESQUEMÁTICO · GEOMETRIA LOCAL";
-    ui.specStatus.textContent = model.importedScene ? "NÃO FORNECIDAS NO FICHEIRO" : "NÃO DISPONÍVEIS";
-    ui.provenanceNote.textContent = model.importedScene
-      ? "Nome e componentes lidos do GLB local; especificações não foram verificadas."
-      : "Geometria procedural demonstrativa; sem medidas ou características técnicas validadas.";
+    ui.modelProvenance.textContent = model.source;
+    ui.specStatus.textContent = "NÃO FORNECIDAS NO FICHEIRO";
+    ui.provenanceNote.textContent = "Metadados e licença não verificados; propriedades físicas e especificações não são inferidas.";
     renderComponents();
     if (recordRecent) {
       recentModels.splice(recentModels.indexOf(model.id), 1);
@@ -794,8 +613,9 @@ export function createIntelligenceLab(root) {
     }
     renderLibrary();
     setSelectedComponent(null);
+    applyViewMode(viewMode);
     if (announce) {
-      renderAssistantMessage("F.R.I.D.A.Y.", `Modelo identificado pelo catálogo local: ${model.name}. A ficha contém ${model.components.length} componentes; especificações técnicas não disponíveis.`);
+      renderAssistantMessage("F.R.I.D.A.Y.", `Modelo local carregado: ${model.name}. A ficha apresenta apenas nomes e materiais declarados no ficheiro; função, licença e especificações não verificadas são indicadas como indisponíveis.`);
     }
   }
 
@@ -825,8 +645,12 @@ export function createIntelligenceLab(root) {
       const select = document.createElement("button");
       select.type = "button";
       select.className = "intel-model-select";
+      select.disabled = !model.available;
       select.setAttribute("aria-pressed", String(model.id === selectedModel?.id));
-      select.setAttribute("aria-label", `Selecionar ${model.name}`);
+      select.setAttribute("aria-label", model.available
+        ? `Pré-visualizar e selecionar ${model.name}`
+        : `${model.name}: indisponível; importe um GLB/glTF real`);
+      select.title = model.available ? "Pré-visualizar e selecionar modelo" : "Modelo 3D real não disponível";
       const preview = document.createElement("img");
       preview.className = "intel-model-preview";
       preview.alt = "";
@@ -838,10 +662,12 @@ export function createIntelligenceLab(root) {
       const name = document.createElement("strong");
       name.textContent = model.name;
       const category = document.createElement("small");
-      category.textContent = CATEGORIES[model.categoryId] ?? CATEGORIES.imported;
+      category.textContent = model.available
+        ? `${CATEGORIES[model.categoryId] ?? CATEGORIES.imported} · LOCAL`
+        : `${CATEGORIES[model.categoryId] ?? CATEGORIES.imported} · INDISPONÍVEL`;
       text.append(name, category);
       select.append(preview, text);
-      select.addEventListener("click", () => updateSelectedModel(model));
+      if (model.available) select.addEventListener("click", () => updateSelectedModel(model));
 
       const favorite = document.createElement("button");
       favorite.type = "button";
@@ -869,16 +695,70 @@ export function createIntelligenceLab(root) {
     renderLibrary();
   }
 
+  function applyViewMode(nextMode) {
+    if (nextMode === "exploded" && modelParts.size < 2) {
+      ui.importStatus.textContent = "Vista explodida indisponível: o modelo não declara componentes separáveis.";
+      return;
+    }
+    viewMode = nextMode;
+    exploded = nextMode === "exploded";
+    if (modelRoot) {
+      modelRoot.traverse((node) => {
+        if (!node.isMesh || !node.userData.originalMaterial) return;
+        const originals = Array.isArray(node.userData.originalMaterial)
+          ? node.userData.originalMaterial
+          : [node.userData.originalMaterial];
+        const previous = Array.isArray(node.material) ? node.material : [node.material];
+        previous.forEach((material) => {
+          if (!originals.includes(material)) material.dispose();
+        });
+        if (nextMode === "realistic" || nextMode === "exploded") {
+          node.material = node.userData.originalMaterial;
+          return;
+        }
+        const styledMaterials = originals.map((original) => {
+          const material = original.clone();
+          if (nextMode === "wireframe") {
+            material.wireframe = true;
+          } else if (nextMode === "xray") {
+            material.color.set(COLORS.pale);
+            material.emissive?.set(COLORS.cyan);
+            if (material.emissiveIntensity !== undefined) material.emissiveIntensity = 0.3;
+            material.transparent = true;
+            material.opacity = 0.24;
+            material.depthWrite = false;
+            material.side = THREE.DoubleSide;
+          } else if (nextMode === "technical") {
+            material.color.set(COLORS.pale);
+            material.metalness = 0.18;
+            material.roughness = 0.62;
+            material.emissive?.set(COLORS.blue);
+            if (material.emissiveIntensity !== undefined) material.emissiveIntensity = 0.08;
+          }
+          material.needsUpdate = true;
+          return material;
+        });
+        node.material = Array.isArray(node.userData.originalMaterial)
+          ? styledMaterials
+          : styledMaterials[0];
+      });
+    }
+    root.querySelectorAll('[data-intel-action^="mode-"]').forEach((button) => {
+      const selected = button.dataset.intelAction === `mode-${nextMode}`;
+      button.setAttribute("aria-pressed", String(selected));
+      button.classList.toggle("is-active", selected);
+    });
+    updateExplodedPositions();
+    setSelectedComponent(selectedComponent);
+  }
+
   function updateExplodedPositions() {
     if (!modelParts.size) return;
     for (const part of modelParts.values()) {
       part.userData.targetPosition = part.userData.restPosition.clone()
         .add(part.userData.explodeOffset.clone().multiplyScalar(exploded ? 1 : 0));
     }
-    ui.viewerMode.textContent = exploded ? "VISTA DETALHADA" : "VISTA COMPLETA";
-    root.querySelector('[data-intel-action="explode"]').setAttribute("aria-pressed", String(exploded));
-    root.querySelector('[data-intel-action="explode"]').classList.toggle("is-active", exploded);
-    setSelectedComponent(selectedComponent);
+    ui.viewerMode.textContent = exploded ? "VISTA EXPLODIDA" : viewMode.toUpperCase();
   }
 
   function resizeRenderer() {
@@ -888,7 +768,8 @@ export function createIntelligenceLab(root) {
     if (width <= 0 || height <= 0 || (width === lastWidth && height === lastHeight)) return;
     lastWidth = width;
     lastHeight = height;
-    renderer.setSize(width, height, false);
+    if (composer) composer.setSize(width, height);
+    else renderer.setSize(width, height, false);
     camera.aspect = width / height;
     camera.updateProjectionMatrix();
     updateCameraFit();
@@ -902,8 +783,17 @@ export function createIntelligenceLab(root) {
     const horizontalDistance = boundsSize.x / (2 * halfFovTangent * camera.aspect);
     fitDistance = Math.max(verticalDistance, horizontalDistance) * 1.12;
     zoomDistance = fitDistance * zoomFactor;
-    camera.position.z = zoomDistance;
-    camera.lookAt(0, 0, 0);
+    const direction = camera.position.clone().sub(controls?.target ?? new THREE.Vector3()).normalize();
+    if (direction.lengthSq() < 0.001) direction.set(0, 0, 1);
+    camera.position.copy(controls?.target ?? new THREE.Vector3()).addScaledVector(direction, zoomDistance);
+    controls?.target.set(0, 0, 0);
+    if (controls) {
+      controls.minDistance = Math.max(0.08, fitDistance * 0.04);
+      controls.maxDistance = Math.max(40, fitDistance * 10);
+      controls.update();
+    } else {
+      camera.lookAt(0, 0, 0);
+    }
   }
 
   function frame(time) {
@@ -913,18 +803,11 @@ export function createIntelligenceLab(root) {
     lastFrameTime = time;
     resizeRenderer();
     if (modelRoot) {
-      if (autoRotate && !dragState) modelRoot.rotation.y += delta * 0.18;
       if (modelRoot.userData.targetScale) {
         modelRoot.scale.lerp(modelRoot.userData.targetScale, Math.min(delta * 3.5, 1));
       }
       if (modelRoot.userData.targetPosition) {
         modelRoot.position.lerp(modelRoot.userData.targetPosition, Math.min(delta * 3.5, 1));
-      }
-      if (selectedModel?.animation === "gears") {
-        const gearA = modelParts.get("gear-a");
-        const gearB = modelParts.get("gear-b");
-        if (gearA) gearA.rotation.z += delta * 0.42;
-        if (gearB) gearB.rotation.z -= delta * 0.6;
       }
       const mixer = modelRoot.userData.animationMixer;
       mixer?.update(delta);
@@ -932,7 +815,9 @@ export function createIntelligenceLab(root) {
         if (part.userData.targetPosition) part.position.lerp(part.userData.targetPosition, Math.min(delta * 7, 1));
       }
     }
-    renderer.render(scene, camera);
+    controls?.update(delta);
+    if (composer) composer.render();
+    else renderer.render(scene, camera);
     animationFrame = window.requestAnimationFrame(frame);
   }
 
@@ -954,15 +839,34 @@ export function createIntelligenceLab(root) {
   function answerQuestion(question) {
     const prompt = normalizeText(question);
     const model = selectedModel;
-    if (!model) return "Selecione primeiro um modelo da biblioteca.";
+    if (!model) return "Não há modelo selecionado. Importe um ficheiro GLB/glTF real para consultar os dados declarados.";
 
     const component = model.components.find((item) => {
       const label = normalizeText(item.name);
       return label.length > 2 && prompt.includes(label);
     });
-    if (component) return `${component.name}: ${component.description}`;
+    if (component) {
+      const materials = component.materials?.length
+        ? component.materials.join(", ")
+        : "não declarados";
+      const related = component.relatedComponents?.length
+        ? component.relatedComponents.join(", ")
+        : "não declarados";
+      return `${component.name}: ${component.description} Função: ${component.function ?? "não declarada"}. Materiais: ${materials}. Componentes relacionados: ${related}.`;
+    }
+    if (/\b(materiais|composicao)\b/.test(prompt)) {
+      const componentMaterials = selectedComponent
+        ? model.components.find((item) => item.id === selectedComponent)?.materials ?? []
+        : [];
+      const materials = componentMaterials.length ? componentMaterials : model.materials ?? [];
+      return materials.length
+        ? `Materiais declarados no ficheiro: ${materials.join(", ")}. A composição real não foi verificada.`
+        : "O ficheiro não declara nomes de materiais para este modelo ou componente.";
+    }
     if (/\b(componentes|partes|pecas|elementos)\b/.test(prompt)) {
-      return `Componentes listados para ${model.name}: ${model.components.map((item) => item.name).join(", ")}. As descrições são visuais e não equivalem a especificações técnicas.`;
+      return model.components.length
+        ? `Componentes declarados para ${model.name}: ${model.components.map((item) => item.name).join(", ")}.`
+        : "O modelo não declara componentes separados.";
     }
     if (/\b(categoria|tipo|identifica|qual modelo|nome)\b/.test(prompt)) {
       return `${model.name} — categoria ${CATEGORIES[model.categoryId] ?? CATEGORIES.imported}. ${model.description}`;
@@ -974,6 +878,7 @@ export function createIntelligenceLab(root) {
       return `${model.description} Componentes disponíveis: ${model.components.map((item) => item.name).join(", ")}.`;
     }
     const matchingModel = catalog.find((item) => {
+      if (!item.available) return false;
       const searchable = normalizeText(`${item.name} ${item.keywords?.join(" ") ?? ""} ${CATEGORIES[item.categoryId] ?? ""}`);
       return item.id !== model.id && searchable.includes(prompt);
     });
@@ -1014,7 +919,7 @@ export function createIntelligenceLab(root) {
   });
 
   ui.actionButtons.forEach((button) => {
-    button.addEventListener("click", () => {
+    button.addEventListener("click", async () => {
       const { intelAction } = button.dataset;
       if (intelAction === "zoom-in") zoomFactor = Math.max(0.55, zoomFactor - 0.1);
       if (intelAction === "zoom-out") zoomFactor = Math.min(2.2, zoomFactor + 0.1);
@@ -1022,43 +927,57 @@ export function createIntelligenceLab(root) {
         updateCameraFit();
       } else if (intelAction === "reset") {
         zoomFactor = 1;
-        updateCameraFit();
-        camera.position.y = 0.08;
+        controls?.target.set(0, 0, 0);
+        camera.up.set(0, 1, 0);
+        camera.position.set(0, 0.08, fitDistance || 4.8);
         if (modelRoot) modelRoot.rotation.set(-0.06, 0, 0);
-        exploded = false;
-        updateExplodedPositions();
+        applyViewMode("realistic");
+        updateCameraFit();
       } else if (intelAction === "rotate") {
         autoRotate = !autoRotate;
+        if (controls) controls.autoRotate = autoRotate;
         button.setAttribute("aria-pressed", String(autoRotate));
         button.classList.toggle("is-active", autoRotate);
-      } else if (intelAction === "explode") {
-        exploded = !exploded;
-        updateExplodedPositions();
+      } else if (intelAction.startsWith("mode-")) {
+        const nextMode = intelAction.slice("mode-".length);
+        if (selectedModel) applyViewMode(nextMode);
+      } else if (intelAction.startsWith("camera-")) {
+        const view = intelAction.slice("camera-".length);
+        const direction = view === "top"
+          ? new THREE.Vector3(0, 1, 0)
+          : view === "side"
+            ? new THREE.Vector3(1, 0, 0)
+            : new THREE.Vector3(0, 0, 1);
+        camera.up.set(0, 1, 0);
+        if (view === "top") camera.up.set(0, 0, -1);
+        camera.position.copy(controls?.target ?? new THREE.Vector3()).addScaledVector(direction, zoomDistance || 4.8);
+        controls?.update();
+      } else if (intelAction === "fullscreen") {
+        try {
+          if (document.fullscreenElement === ui.viewport) await document.exitFullscreen();
+          else await ui.viewport.requestFullscreen();
+        } catch (error) {
+          ui.importStatus.textContent = `Ecrã inteiro indisponível: ${error.message}`;
+        }
       }
     });
   });
 
-  ui.viewport.addEventListener("pointerdown", (event) => {
-    if (event.button !== 0 || event.target.closest("button")) return;
-    dragState = { x: event.clientX, y: event.clientY, moved: false };
-    ui.viewport.setPointerCapture(event.pointerId);
+  let clickState = null;
+  ui.canvas.addEventListener("pointerdown", (event) => {
+    clickState = { x: event.clientX, y: event.clientY, moved: false };
   });
 
-  ui.viewport.addEventListener("pointermove", (event) => {
-    if (!dragState || !modelRoot) return;
-    const deltaX = event.clientX - dragState.x;
-    const deltaY = event.clientY - dragState.y;
-    if (Math.abs(deltaX) + Math.abs(deltaY) > 2) dragState.moved = true;
-    modelRoot.rotation.y += deltaX * 0.008;
-    modelRoot.rotation.x = THREE.MathUtils.clamp(modelRoot.rotation.x + deltaY * 0.008, -1.45, 1.45);
-    dragState.x = event.clientX;
-    dragState.y = event.clientY;
+  ui.canvas.addEventListener("pointermove", (event) => {
+    if (!clickState) return;
+    if (Math.hypot(event.clientX - clickState.x, event.clientY - clickState.y) > 4) {
+      clickState.moved = true;
+    }
   });
 
-  ui.viewport.addEventListener("pointerup", (event) => {
-    if (!dragState) return;
-    const didMove = dragState.moved;
-    dragState = null;
+  ui.canvas.addEventListener("click", (event) => {
+    const didMove = clickState?.moved;
+    clickState = null;
     if (didMove || !modelRoot) return;
     const bounds = ui.viewport.getBoundingClientRect();
     pointer.x = ((event.clientX - bounds.left) / bounds.width) * 2 - 1;
@@ -1069,72 +988,136 @@ export function createIntelligenceLab(root) {
     if (hit) setSelectedComponent(hit.object.userData.componentId);
   });
 
-  ui.viewport.addEventListener("pointercancel", () => {
-    dragState = null;
+  ui.canvas.addEventListener("pointercancel", () => {
+    clickState = null;
   });
-
-  ui.viewport.addEventListener("wheel", (event) => {
-    event.preventDefault();
-    zoomFactor = THREE.MathUtils.clamp(zoomFactor + event.deltaY * 0.0008, 0.55, 2.2);
-    updateCameraFit();
-  }, { passive: false });
 
   ui.importButton.addEventListener("click", () => ui.importInput.click());
   ui.importInput.addEventListener("change", async () => {
-    const file = ui.importInput.files?.[0];
-    if (!file) return;
-    if (file.size > 40 * 1024 * 1024) {
-      ui.importStatus.textContent = "Ficheiro excede o limite local de 40 MB.";
-      ui.importInput.value = "";
-      return;
-    }
+    const files = [...(ui.importInput.files ?? [])];
+    if (files.length === 0) return;
     ui.importButton.disabled = true;
-    ui.importStatus.textContent = "A VALIDAR FICHEIRO GLB LOCAL...";
+    const assetUrls = new Map();
     try {
-      const arrayBuffer = await file.arrayBuffer();
-      const gltf = await new Promise((resolve, reject) => {
-        loader.parse(arrayBuffer, "", resolve, reject);
+      if (!renderer) throw new Error("WebGL é necessário para pré-visualizar modelos.");
+      const sourceFiles = files.filter((file) => /\.(glb|gltf)$/i.test(file.name));
+      if (sourceFiles.length !== 1) {
+        throw new Error("Selecione exatamente um ficheiro GLB/glTF e, se necessário, os ficheiros auxiliares.");
+      }
+      const sourceFile = sourceFiles[0];
+      const totalBytes = files.reduce((total, file) => total + file.size, 0);
+      const maxImportBytes = 100 * 1024 * 1024;
+      if (totalBytes > maxImportBytes) {
+        throw new Error("O conjunto de ficheiros excede o limite local de 100 MB.");
+      }
+      const names = new Set();
+      for (const file of files) {
+        const normalizedName = normalizeText(file.name);
+        if (names.has(normalizedName)) throw new Error(`Há ficheiros auxiliares com o mesmo nome: ${file.name}.`);
+        names.add(normalizedName);
+        assetUrls.set(normalizedName, URL.createObjectURL(file));
+      }
+
+      const manager = new THREE.LoadingManager();
+      manager.setURLModifier((url) => {
+        if (/^(?:data:|blob:)/i.test(url)) return url;
+        const path = new URL(url, window.location.href).pathname;
+        const fileName = decodeURIComponent(path.slice(path.lastIndexOf("/") + 1));
+        return assetUrls.get(normalizeText(fileName)) ?? url;
       });
+      manager.onProgress = (_url, loaded, total) => {
+        ui.importStatus.textContent = `A carregar recursos do modelo: ${loaded}/${total}...`;
+      };
+      ui.importStatus.textContent = `A ler ${sourceFile.name} localmente...`;
+      const sourceData = await sourceFile.arrayBuffer();
+      const isJson = /\.gltf$/i.test(sourceFile.name);
+      const parseData = isJson ? new TextDecoder().decode(sourceData) : sourceData;
+      const modelLoader = createModelLoader(manager);
+      let gltf;
+      try {
+        gltf = await new Promise((resolve, reject) => {
+          modelLoader.parse(parseData, "", resolve, reject);
+        });
+      } finally {
+        for (const url of assetUrls.values()) URL.revokeObjectURL(url);
+        assetUrls.clear();
+      }
       if (!gltf.scene) throw new Error("O ficheiro não contém uma cena 3D.");
-      const components = gltf.scene.children.map((node, index) => ({
-        id: `imported-part-${index}`,
-        name: node.name.trim() || `ELEMENTO ${String(index + 1).padStart(2, "0")}`,
-        description: node.name.trim()
-          ? "Nome lido do nó no ficheiro GLB; função e especificações não verificadas."
-          : "Elemento do ficheiro GLB sem nome declarado; função técnica não disponível.",
-      }));
+
+      const components = gltf.scene.children.map((node, index) => {
+        const functionText = node.userData.function ?? node.userData.description;
+        const declaredRelations = node.userData.relatedComponents ?? node.userData.related_components;
+        return {
+          id: `imported-part-${index}`,
+          name: node.name.trim() || `OBJETO ${String(index + 1).padStart(2, "0")}`,
+          description: node.name.trim()
+            ? `Nó "${node.name.trim()}" declarado no modelo.`
+            : "Nó sem nome declarado no modelo.",
+          function: typeof functionText === "string" && functionText.trim()
+            ? functionText.trim()
+            : undefined,
+          relatedComponents: Array.isArray(declaredRelations)
+            ? declaredRelations.filter((name) => typeof name === "string" && name.trim()).map((name) => name.trim())
+            : [],
+        };
+      });
       if (components.length === 0) {
         components.push({
           id: "scene",
           name: gltf.scene.name.trim() || "CENA 3D",
-          description: "Cena do ficheiro GLB; o ficheiro não declara componentes separados.",
+          description: "Cena do ficheiro; o modelo não declara componentes separados.",
+          function: undefined,
+          relatedComponents: [],
         });
       }
+      const materialNames = new Set();
+      gltf.scene.traverse((node) => {
+        if (!node.isMesh) return;
+        const materials = Array.isArray(node.material) ? node.material : [node.material];
+        materials.forEach((material) => {
+          if (typeof material.name === "string" && material.name.trim()) {
+            materialNames.add(material.name.trim());
+          }
+        });
+      });
       const importedModel = {
         id: `imported-${Date.now()}-${++importSequence}`,
-        name: file.name.replace(/\.glb$/i, "").toUpperCase(),
+        name: sourceFile.name.replace(/\.(?:glb|gltf)$/i, "").toUpperCase(),
         categoryId: "imported",
-        description: `Ficheiro GLB carregado localmente: ${file.name}. Os metadados e especificações não foram verificados.`,
+        description: `Ficheiro ${sourceFile.name} carregado localmente. Só são apresentados metadados declarados; função, licença e especificações não verificadas não são inferidas.`,
         components,
+        materials: [...materialNames],
         importedScene: gltf.scene,
         animations: gltf.animations ?? [],
-        source: "GLB LOCAL · NÃO ENVIADO",
+        available: true,
+        source: "FICHEIRO LOCAL · LICENÇA NÃO VERIFICADA",
       };
-      const thumbnail = makeThumbnail(importedModel);
+      let thumbnail = null;
+      let thumbnailError = "";
+      try {
+        thumbnail = makeThumbnail(importedModel);
+      } catch (error) {
+        thumbnailError = error.message;
+        console.error("Não foi possível gerar a miniatura local do modelo.", error);
+      }
       catalog.unshift(importedModel);
       if (thumbnail) thumbnails.set(importedModel.id, thumbnail);
       ui.category.value = "imported";
       categoryFilter = "imported";
       setLibraryFilter("all");
-      updateSelectedModel(importedModel);
-      ui.importStatus.textContent = importedModel.animations.length
-        ? "GLB carregado localmente; animação incorporada disponível."
-        : "GLB carregado localmente; sem animações incorporadas.";
+      ui.importStatus.textContent = "Modelo importado localmente; pré-visualize a miniatura e selecione o cartão para abrir.";
+      if (thumbnailError) {
+        ui.importStatus.textContent = `Modelo importado, mas a miniatura falhou: ${thumbnailError}`;
+      } else if (importedModel.animations.length) {
+        ui.importStatus.textContent += " Animações incorporadas disponíveis.";
+      }
     } catch (error) {
-      ui.importStatus.textContent = `Falha ao importar GLB: ${error.message}`;
-      console.error("Falha ao ler o modelo GLB local.", error);
+      ui.importStatus.textContent = `Falha ao importar modelo local: ${error.message}`;
+      console.error("Falha ao ler o modelo GLB/glTF local.", error);
     } finally {
-      ui.importButton.disabled = false;
+      for (const url of assetUrls.values()) URL.revokeObjectURL(url);
+      assetUrls.clear();
+      ui.importButton.disabled = !renderer;
       ui.importInput.value = "";
     }
   });
@@ -1145,12 +1128,27 @@ export function createIntelligenceLab(root) {
   });
   root.querySelector('[data-intel-action="rotate"]').setAttribute("aria-pressed", String(autoRotate));
   root.querySelector('[data-intel-action="rotate"]').classList.toggle("is-active", autoRotate);
-  if (renderer) populateThumbnails();
-  updateSelectedModel(catalog[0], { recordRecent: false, announce: false });
+  ui.rendererFallback.hidden = !renderer;
+  if (renderer) {
+    ui.rendererFallback.textContent = "Nenhum modelo local disponível. Importe um GLB/glTF real para iniciar a exploração; fontes externas não estão ligadas a este catálogo.";
+  } else {
+    ui.importButton.disabled = true;
+  }
+  ui.actionButtons.forEach((button) => {
+    button.disabled = button.dataset.intelAction !== "fullscreen";
+  });
+  ui.viewerTitle.textContent = "A IMPORTAR UM MODELO 3D";
+  ui.selectedName.textContent = "Nenhum modelo disponível";
+  ui.selectedCategory.textContent = "CATÁLOGO LOCAL";
+  ui.selectedDescription.textContent = "Os modelos de demonstração foram removidos. Importe um asset GLB/glTF cuja licença de utilização conheça.";
+  ui.selectedMaterials.textContent = "Indisponíveis sem um modelo selecionado.";
+  ui.relatedComponents.textContent = "Indisponíveis sem um modelo selecionado.";
+  ui.componentList.replaceChildren();
+  ui.componentCount.textContent = "00";
   renderLibrary();
   renderAssistantMessage(
     "F.R.I.D.A.Y.",
-    "Assistente contextual local pronta. As respostas usam apenas a ficha do modelo selecionado; especificações não fornecidas serão indicadas como indisponíveis.",
+    "Assistente contextual local pronta. Não há modelos 3D locais verificados; importe um GLB/glTF para explorar dados e materiais declarados no próprio ficheiro.",
   );
 
   resizeObserver = new ResizeObserver(resizeRenderer);

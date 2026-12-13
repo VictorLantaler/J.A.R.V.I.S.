@@ -7,6 +7,16 @@ A aplicação web Node.js/Express e o dashboard Three.js avançam agora pela Fas
 
 O HUD desktop ocupa a viewport; os painéis laterais permanecem presentes e o núcleo 3D adapta a câmera à área disponível. Há regras específicas para ultrawide/monitores grandes, telas intermédias e dispositivos estreitos. O painel de monitorização mostra utilização real de CPU e RAM do host Node.js, latência observada no navegador e estado da ligação local; métricas indisponíveis aparecem como “N/D”. O gráfico de CPU usa amostras reais e a waveform é identificada como visual decorativo. A visualização de atividade da interface continua explicitamente simulada. Comandos locais de data/hora e lembretes não chamam provedores de IA; lembretes confirmados persistem em `data/reminders.json` e podem gerar notificações do navegador após autorização. A Fase 0.4 continua em andamento para completar as demais capacidades e proteções.
 
+## Laboratório 3D da F.R.I.D.A.Y.
+
+O laboratório usa Three.js e GLTFLoader. Não inclui modelos demonstrativos feitos de primitivas nem assets de terceiros: categorias sem um ficheiro local verificado são marcadas como indisponíveis. Para explorar um modelo real, importe um `.glb` ou um `.gltf` juntamente com os ficheiros auxiliares referenciados; o conjunto tem limite de 100 MB e é processado no navegador, sem envio ao servidor. São suportados os decoders Draco, Meshopt e KTX2 já distribuídos com a dependência Three.js do projeto.
+
+O J.A.R.V.I.S. mantém o seu logótipo Arc Reactor original. Na aba de Inteligência, a F.R.I.D.A.Y. usa um modelo Arc Reactor 3D Three.js com peças metálicas, reflexos de ambiente, fundo transparente e núcleo luminoso azul-ciano, respeitando a preferência por movimento reduzido.
+
+Os materiais glTF originais são preservados no modo **REALISTA**; **TÉCNICO**, **WIREFRAME** e **RAIO-X** são tratamentos temporários. A iluminação usa um ambiente de estúdio local gerado com `RoomEnvironment`, sombras, oclusão ambiente e bloom; não há um HDRI externo no repositório. OrbitControls oferece órbita, zoom, deslocamento e vistas frontal, superior e lateral. A vista **EXPLODIDO** só fica disponível quando o ficheiro declara pelo menos dois grupos separáveis. Seleção, materiais, função e relações mostram apenas nomes/metadados presentes no ficheiro; dados ausentes e licença não verificada são explicitados.
+
+Não há integração de API com Sketchfab, Poly Haven, NASA ou Smithsonian: este projeto não tem credenciais nem uma seleção de assets com licença verificada para essas fontes. Obtenha os ficheiros segundo os termos do respetivo fornecedor e importe-os localmente.
+
 O documento [ESCOPO.md](./ESCOPO.md) descreve objetivos, entregas, critérios de conclusão, estado e dependências de cada fase, além das decisões ainda pendentes.
 
 ## Configurar e executar no GitHub Codespaces

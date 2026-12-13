@@ -47,6 +47,8 @@ test("serves the HUD assets and truthful status without secrets", async () => {
       pageResponse,
       styleResponse,
       appResponse,
+      arcReactorResponse,
+      roomEnvironmentResponse,
       atmosphereResponse,
       ambientHologramResponse,
       reactorResponse,
@@ -62,6 +64,8 @@ test("serves the HUD assets and truthful status without secrets", async () => {
       fetch(baseUrl),
       fetch(`${baseUrl}/css/interface.css`),
       fetch(`${baseUrl}/js/app.js`),
+      fetch(`${baseUrl}/js/arc-reactor.js`),
+      fetch(`${baseUrl}/vendor/three/examples/jsm/environments/RoomEnvironment.js`),
       fetch(`${baseUrl}/js/interface-atmosphere.js`),
       fetch(`${baseUrl}/js/ambient-hologram.js`),
       fetch(`${baseUrl}/js/precision-reactor.js`),
@@ -141,11 +145,22 @@ test("serves the HUD assets and truthful status without secrets", async () => {
     assert.match(page, /class="globe-texture"/);
     assert.doesNotMatch(page, /m12\.2 12\.2/);
     assert.match(page, /reactor-mark brand-symbol/);
+    assert.equal((page.match(/data-arc-reactor-mark/g) ?? []).length, 1);
+    assert.equal((page.match(/\/images\/arc-reactor\.png/g) ?? []).length, 2);
+    assert.match(page, /class="jarvis-reactor-image" src="\/images\/arc-reactor\.png"/);
+    assert.doesNotMatch(page, /friday-reactor/);
     assert.match(page, /voice-stop-button/);
     assert.doesNotMatch(page, /98\.7|36\.8°C/);
     assert.equal(styleResponse.status, 200);
+    assert.equal(arcReactorResponse.status, 200);
+    assert.equal(roomEnvironmentResponse.status, 200);
     assert.equal(atmosphereResponse.status, 200);
     assert.equal(gsapResponse.status, 200);
+    assert.equal(logoResponse.status, 200);
+    assert.match(logoResponse.headers.get("content-type"), /image\/png/);
+    const logo = Buffer.from(await logoResponse.arrayBuffer());
+    assert.equal(logo.subarray(0, 8).toString("hex"), "89504e470d0a1a0a");
+    assert.equal(logo[25], 6, "logo PNG should retain its alpha channel");
     assert.equal(earthTextureResponse.status, 200);
     assert.match(earthTextureResponse.headers.get("content-type"), /image\/jpeg/);
     const earthTexture = new Uint8Array(await earthTextureResponse.arrayBuffer());
@@ -153,6 +168,8 @@ test("serves the HUD assets and truthful status without secrets", async () => {
     assert.deepEqual([...earthTexture.slice(0, 3)], [0xff, 0xd8, 0xff]);
     assert.match(gsapResponse.headers.get("content-type"), /javascript/);
     assert.match(styleResponse.headers.get("content-type"), /text\/css/);
+    assert.match(arcReactorResponse.headers.get("content-type"), /javascript/);
+    assert.match(roomEnvironmentResponse.headers.get("content-type"), /javascript/);
     const atmosphereScript = await atmosphereResponse.text();
     assert.match(atmosphereScript, /export function createInterfaceAtmosphere/);
     assert.match(atmosphereScript, /requestAnimationFrame\(animate\)/);
@@ -162,6 +179,9 @@ test("serves the HUD assets and truthful status without secrets", async () => {
     assert.match(atmosphereScript, /prefers-reduced-motion/);
     assert.match(atmosphereScript, /visibilitychange/);
     const styles = await styleResponse.text();
+    assert.match(styles, /\.reactor-mark\.brand-symbol,\s*\.reactor-mark\.identity-glyph\s*\{[^}]*border:\s*0;[^}]*background:\s*none;[^}]*box-shadow:\s*none;/s);
+    assert.match(styles, /\.reactor-mark \.jarvis-reactor-image\s*\{[^}]*display:\s*block;/s);
+    assert.match(styles, /\.reactor-mark \.arc-reactor-canvas\s*\{[^}]*background:\s*transparent;/s);
     const fullscreenStyles = styles.split("/* Full-viewport command-center composition */")[1];
     assert.ok(fullscreenStyles, "full-viewport layout rules should be served");
     assert.match(fullscreenStyles, /\.dashboard\s*\{[^}]*width: 100%;[^}]*max-width: none;/s);
@@ -376,12 +396,6 @@ test("serves the HUD assets and truthful status without secrets", async () => {
     assert.match(ambientHologramResponse.headers.get("content-type"), /javascript/);
     assert.equal(threeResponse.status, 200);
     assert.match(threeResponse.headers.get("content-type"), /javascript/);
-    assert.equal(logoResponse.status, 200);
-    assert.match(logoResponse.headers.get("content-type"), /image\/png/);
-    const logo = Buffer.from(await logoResponse.arrayBuffer());
-    assert.equal(logo.subarray(0, 8).toString("hex"), "89504e470d0a1a0a");
-    assert.equal(logo[25], 6, "logo PNG should retain its alpha channel");
-    assert.equal((page.match(/\/images\/arc-reactor\.png/g) ?? []).length, 2);
     assert.equal(statusResponse.status, 200);
     assert.equal(statusResponse.headers.get("cache-control"), "no-store");
     const status = await statusResponse.json();
@@ -404,23 +418,50 @@ test("serves the HUD assets and truthful status without secrets", async () => {
 
 test("serves the isolated F.R.I.D.A.Y. 3D intelligence lab", async () => {
   await withServer({}, async (baseUrl) => {
-    const [pageResponse, styleResponse, appResponse, labResponse, loaderResponse, skeletonUtilsResponse] =
-      await Promise.all([
-        fetch(baseUrl),
-        fetch(`${baseUrl}/css/interface.css`),
-        fetch(`${baseUrl}/js/app.js`),
-        fetch(`${baseUrl}/js/intelligence-lab.js`),
-        fetch(`${baseUrl}/vendor/three/examples/jsm/loaders/GLTFLoader.js`),
-        fetch(`${baseUrl}/vendor/three/examples/jsm/utils/SkeletonUtils.js`),
-      ]);
+    const [
+      pageResponse,
+      styleResponse,
+      appResponse,
+      arcReactorResponse,
+      labResponse,
+      loaderResponse,
+      dracoLoaderResponse,
+      ktx2LoaderResponse,
+      orbitControlsResponse,
+      skeletonUtilsResponse,
+      meshoptDecoderResponse,
+      composerResponse,
+      ssaoPassResponse,
+    ] = await Promise.all([
+      fetch(baseUrl),
+      fetch(`${baseUrl}/css/interface.css`),
+      fetch(`${baseUrl}/js/app.js`),
+      fetch(`${baseUrl}/js/arc-reactor.js`),
+      fetch(`${baseUrl}/js/intelligence-lab.js`),
+      fetch(`${baseUrl}/vendor/three/examples/jsm/loaders/GLTFLoader.js`),
+      fetch(`${baseUrl}/vendor/three/examples/jsm/loaders/DRACOLoader.js`),
+      fetch(`${baseUrl}/vendor/three/examples/jsm/loaders/KTX2Loader.js`),
+      fetch(`${baseUrl}/vendor/three/examples/jsm/controls/OrbitControls.js`),
+      fetch(`${baseUrl}/vendor/three/examples/jsm/utils/SkeletonUtils.js`),
+      fetch(`${baseUrl}/vendor/three/examples/jsm/libs/meshopt_decoder.module.js`),
+      fetch(`${baseUrl}/vendor/three/examples/jsm/postprocessing/EffectComposer.js`),
+      fetch(`${baseUrl}/vendor/three/examples/jsm/postprocessing/SSAOPass.js`),
+    ]);
 
     for (const response of [
       pageResponse,
       styleResponse,
       appResponse,
+      arcReactorResponse,
       labResponse,
       loaderResponse,
+      dracoLoaderResponse,
+      ktx2LoaderResponse,
+      orbitControlsResponse,
       skeletonUtilsResponse,
+      meshoptDecoderResponse,
+      composerResponse,
+      ssaoPassResponse,
     ]) {
       assert.equal(response.status, 200);
     }
@@ -429,21 +470,37 @@ test("serves the isolated F.R.I.D.A.Y. 3D intelligence lab", async () => {
       /script-src 'self' 'sha256-9SMvWTcZgwNZHmRAmFtTb\/lia2rn328UzcbSL1NRmso='/,
     );
 
-    const [page, styles, appScript, labScript] = await Promise.all([
+    const [page, styles, appScript, arcReactorScript, labScript] = await Promise.all([
       pageResponse.text(),
       styleResponse.text(),
       appResponse.text(),
+      arcReactorResponse.text(),
       labResponse.text(),
     ]);
     assert.match(page, /id="intelligence-lab"[^>]*hidden/);
     assert.match(page, /type="importmap"[\s\S]*"three": "\/vendor\/three\/build\/three\.module\.js"/);
     assert.match(page, /INTELIGÊNCIA ARTIFICIAL|F\.R\.I\.D\.A\.Y\./);
+    assert.equal((page.match(/data-arc-reactor-mark/g) ?? []).length, 1);
+    assert.equal((page.match(/\/images\/arc-reactor\.png/g) ?? []).length, 2);
+    assert.doesNotMatch(page, /<svg class="friday-reactor"/);
+    assert.match(arcReactorScript, /new THREE\.WebGLRenderer\(\{[\s\S]*alpha:\s*true/);
+    assert.match(arcReactorScript, /new THREE\.TorusGeometry/);
+    assert.match(arcReactorScript, /new THREE\.CylinderGeometry/);
+    assert.match(arcReactorScript, /scene\.environment = environmentMap/);
+    assert.match(arcReactorScript, /model\.setPalette\(PALETTES\[paletteName\]\)/);
+    assert.match(arcReactorScript, /paletteName = app\?\.dataset\.environment === "intelligence" \? "cyan" : "amber"/);
     assert.match(page, /id="intel-model-search"/);
     assert.match(page, /id="intel-category-filter"/);
     assert.match(page, /id="intel-assistant-form"/);
     assert.match(page, /id="intel-voice-toggle"[^>]*aria-pressed="true"/);
     assert.match(page, /Fish Audio próprio quando configurado; sem credenciais, usa voz local/);
-    assert.match(page, /id="intelligence-model-import" type="file" accept="\.glb,model\/gltf-binary" hidden/);
+    assert.match(page, /id="intelligence-model-import" type="file" accept="\.glb,\.gltf,model\/gltf-binary,model\/gltf\+json" multiple hidden/);
+    assert.match(page, /data-intel-action="mode-realistic"/);
+    assert.match(page, /data-intel-action="mode-technical"/);
+    assert.match(page, /data-intel-action="mode-wireframe"/);
+    assert.match(page, /data-intel-action="mode-xray"/);
+    assert.match(page, /data-intel-action="mode-exploded"/);
+    assert.match(page, /data-intel-action="fullscreen"/);
     assert.match(appScript, /import \{ createIntelligenceLab \} from "\.\/intelligence-lab\.js"/);
     assert.match(appScript, /async function speakJarvisText\(text\)/);
     assert.match(appScript, /fetch\("\/api\/jarvis\/voice"/);
@@ -456,10 +513,22 @@ test("serves the isolated F.R.I.D.A.Y. 3D intelligence lab", async () => {
     assert.match(appScript, /centerStage\.setAttribute\([\s\S]*"Ambiente de inteligência F\.R\.I\.D\.A\.Y\." : "Núcleo e conversa J\.A\.R\.V\.I\.S\."/);
     assert.match(labScript, /new THREE\.WebGLRenderer/);
     assert.match(labScript, /new THREE\.Raycaster/);
+    assert.match(labScript, /new OrbitControls\(camera, ui\.canvas\)/);
+    assert.match(labScript, /new EffectComposer\(renderer\)/);
+    assert.match(labScript, /new SSAOPass\(scene, camera, 1, 1\)/);
+    assert.match(labScript, /new UnrealBloomPass/);
+    assert.match(labScript, /new RoomEnvironment\(\)/);
+    assert.match(labScript, /setDRACOLoader\(dracoLoader\)/);
+    assert.match(labScript, /setKTX2Loader\(ktx2Loader\)/);
+    assert.match(labScript, /setMeshoptDecoder\(MeshoptDecoder\)/);
     assert.match(labScript, /requestAnimationFrame\(frame\)/);
-    assert.match(labScript, /loader\.parse\(arrayBuffer, "", resolve, reject\)/);
-    assert.match(labScript, /40 \* 1024 \* 1024/);
-    assert.match(labScript, /As respostas usam apenas a ficha do modelo selecionado/);
+    assert.match(labScript, /modelLoader\.parse\(parseData, "", resolve, reject\)/);
+    assert.match(labScript, /100 \* 1024 \* 1024/);
+    assert.match(labScript, /manager\.setURLModifier/);
+    assert.match(labScript, /available: false/);
+    assert.match(labScript, /Este registo não tem um modelo 3D real associado/);
+    assert.doesNotMatch(labScript, /new THREE\.(?:Box|Sphere|Cylinder|Torus)Geometry/);
+    assert.match(labScript, /Não declarados no modelo/);
     assert.match(labScript, /function speakFriday\(message\)/);
     assert.match(labScript, /window\.jarvisSpeechCoordinator\.enqueueFriday\(message, \{/);
     assert.match(labScript, /lang: "pt-PT"/);
@@ -477,6 +546,8 @@ test("serves the isolated F.R.I.D.A.Y. 3D intelligence lab", async () => {
     assert.ok(intelligenceStyles, "the Intelligence-only visual layer should be present");
     assert.match(intelligenceStyles, /\.app-shell\[data-environment="intelligence"\]/);
     assert.match(intelligenceStyles, /--intel-cyan:\s*#3bd9ff/i);
+    assert.match(intelligenceStyles, /\.app-shell\[data-environment="intelligence"\] \.brand-symbol \.arc-reactor-canvas/);
+    assert.match(intelligenceStyles, /\.app-shell\[data-environment="intelligence"\] \.brand-symbol \.jarvis-reactor-image\s*\{\s*display:\s*none;/);
     assert.match(intelligenceStyles, /@media \(max-width: 680px\)/);
     assert.match(intelligenceStyles, /@media \(prefers-reduced-motion: reduce\)/);
     const fridayAlignmentStyles = intelligenceStyles.split("/* Shared alignment references for the dashboard's outer grid and corner marks. */")[1];

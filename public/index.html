@@ -30,7 +30,10 @@
       <canvas id="ambient-canvas" aria-hidden="true"></canvas>
       <header class="topbar">
         <div class="brand-lockup">
-          <div class="reactor-mark brand-symbol" aria-hidden="true"><img src="/images/arc-reactor.png" alt="" /></div>
+          <div class="reactor-mark brand-symbol" aria-hidden="true">
+            <img class="jarvis-reactor-image" src="/images/arc-reactor.png" alt="" />
+            <canvas class="arc-reactor-canvas" data-arc-reactor-mark aria-hidden="true"></canvas>
+          </div>
           <div>
             <p class="brand-name">
               <span data-brand-name="jarvis" aria-hidden="false">J.A.R.V.I.S.</span>
@@ -262,7 +265,6 @@
                   <option value="architecture">ARQUITETURA</option>
                   <option value="technology">TECNOLOGIA</option>
                   <option value="science">CIÊNCIA</option>
-                  <option value="objects">OBJETOS</option>
                   <option value="imported">IMPORTADOS</option>
                 </select>
                 <div class="intel-library-filters" role="group" aria-label="Filtros da biblioteca">
@@ -272,9 +274,9 @@
                 </div>
                 <div class="intel-model-list" id="intel-model-list" aria-live="polite"></div>
                 <div class="intel-import-area">
-                  <input id="intelligence-model-import" type="file" accept=".glb,model/gltf-binary" hidden />
-                  <button class="intel-import-button" id="intel-import-button" type="button">IMPORTAR MODELO .GLB</button>
-                  <span id="intel-import-status" role="status">Ficheiros importados são processados localmente.</span>
+                  <input id="intelligence-model-import" type="file" accept=".glb,.gltf,model/gltf-binary,model/gltf+json" multiple hidden />
+                  <button class="intel-import-button" id="intel-import-button" type="button">IMPORTAR GLB / GLTF</button>
+                  <span id="intel-import-status" role="status">GLB ou glTF com os respetivos ficheiros auxiliares; processados localmente.</span>
                 </div>
               </aside>
 
@@ -286,18 +288,26 @@
                 <div class="intel-model-viewport" id="intel-model-viewport" tabindex="0" aria-label="Visualizador 3D. Arraste para rodar e use a roda do rato para aproximar.">
                   <canvas id="intel-model-canvas" aria-label="Modelo tridimensional selecionado"></canvas>
                   <div class="intel-viewer-fallback" id="intel-viewer-fallback" role="status" hidden></div>
-                  <div class="intel-viewer-coordinates" aria-hidden="true"><span>3D / WEBGL</span><span>ARRASTAR · RODAR</span></div>
+                  <div class="intel-viewer-coordinates" aria-hidden="true"><span>3D / PBR</span><span>ARRASTAR · RODAR · DESLOCAR</span></div>
                   <div class="intel-view-controls" role="group" aria-label="Controlos do modelo">
                     <button type="button" data-intel-action="zoom-in" aria-label="Aumentar zoom do modelo">+</button>
                     <button type="button" data-intel-action="zoom-out" aria-label="Diminuir zoom do modelo">−</button>
                     <button type="button" data-intel-action="reset" aria-label="Repor vista do modelo">↺</button>
+                    <button type="button" data-intel-action="camera-front" aria-label="Vista frontal">F</button>
+                    <button type="button" data-intel-action="camera-top" aria-label="Vista superior">T</button>
+                    <button type="button" data-intel-action="camera-side" aria-label="Vista lateral">L</button>
+                    <button type="button" data-intel-action="fullscreen" aria-label="Alternar ecrã inteiro">⛶</button>
                   </div>
                 </div>
                 <div class="intel-viewer-footer">
-                  <span id="intel-model-provenance">MODELO ESQUEMÁTICO · GEOMETRIA LOCAL</span>
-                  <div role="group" aria-label="Opções de visualização">
+                  <span id="intel-model-provenance">SEM ASSET 3D LOCAL VERIFICADO</span>
+                  <div class="intel-mode-controls" role="group" aria-label="Modos de visualização">
+                    <button class="intel-mode-button is-active" type="button" data-intel-action="mode-realistic" aria-pressed="true">REALISTA</button>
+                    <button class="intel-mode-button" type="button" data-intel-action="mode-technical" aria-pressed="false">TÉCNICO</button>
+                    <button class="intel-mode-button" type="button" data-intel-action="mode-wireframe" aria-pressed="false">WIREFRAME</button>
+                    <button class="intel-mode-button" type="button" data-intel-action="mode-xray" aria-pressed="false">RAIO-X</button>
+                    <button class="intel-mode-button" type="button" data-intel-action="mode-exploded" aria-pressed="false">EXPLODIDO</button>
                     <button class="intel-mode-button is-active" type="button" data-intel-action="rotate" aria-pressed="true">ROTAÇÃO</button>
-                    <button class="intel-mode-button" type="button" data-intel-action="explode" aria-pressed="false">DETALHAR</button>
                   </div>
                 </div>
               </section>
@@ -313,10 +323,14 @@
                   <p class="intel-model-description" id="intel-selected-description">Selecione um objeto para consultar a ficha disponível.</p>
                   <div class="intel-component-heading"><span>COMPONENTES</span><span id="intel-component-count">00</span></div>
                   <div class="intel-component-list" id="intel-component-list"></div>
+                  <div class="intel-component-heading"><span>MATERIAIS DO COMPONENTE</span></div>
+                  <p class="intel-model-description" id="intel-selected-materials">Não disponíveis sem um modelo selecionado.</p>
+                  <div class="intel-component-heading"><span>COMPONENTES RELACIONADOS</span></div>
+                  <p class="intel-model-description" id="intel-related-components">Não disponíveis sem um modelo selecionado.</p>
                   <div class="intel-spec-note">
                     <span>ESPECIFICAÇÕES TÉCNICAS</span>
                     <strong id="intel-spec-status">NÃO DISPONÍVEIS</strong>
-                    <p id="intel-provenance-note">Modelos esquemáticos; não representam medidas ou características validadas.</p>
+                    <p id="intel-provenance-note">Sem dados técnicos verificados.</p>
                   </div>
                 </section>
                 <section class="intel-assistant" aria-labelledby="intel-assistant-title">
@@ -409,7 +423,7 @@
               <h2 id="identity-heading">IDENTIFICAÇÃO</h2>
               <span class="panel-live">ACTIVE</span>
             </div>
-            <div class="identity-lockup"><div class="reactor-mark identity-glyph" aria-hidden="true"><img src="/images/arc-reactor.png" alt="" /></div><div><h3>J.A.R.V.I.S.</h3><p>ASSISTENTE PESSOAL</p></div></div>
+            <div class="identity-lockup"><div class="reactor-mark identity-glyph" aria-hidden="true"><img class="jarvis-reactor-image" src="/images/arc-reactor.png" alt="" /></div><div><h3>J.A.R.V.I.S.</h3><p>ASSISTENTE PESSOAL</p></div></div>
             <div class="panel-rule"></div>
             <div class="data-line"><span>BUILD</span><strong>0.3.0 / HOLOGRAPHIC</strong></div>
             <div class="data-line"><span>IDIOMA</span><strong>PT-BR</strong></div>
