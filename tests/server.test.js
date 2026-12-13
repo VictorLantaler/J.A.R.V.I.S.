@@ -368,7 +368,7 @@ test("serves the HUD assets and truthful status without secrets", async () => {
     assert.match(appScript, /navigator\.geolocation\.getCurrentPosition/);
     assert.match(appScript, /if \(wasAtBottom\) feed\.scrollTop = feed\.scrollHeight/);
     assert.match(appScript, /window\.speechSynthesis\.speak\(utterance\)/);
-    assert.match(appScript, /enqueueLocalSpeech\(result\.answer\)/);
+    assert.match(appScript, /void speakJarvisText\(result\.answer\)/);
     assert.match(appScript, /createPresentationBriefing/);
     assert.match(appScript, /enqueueSpeech\(result\.audioUrl\)/);
     assert.match(appScript, /CARREGANDO ÁUDIO FISH AUDIO/);
@@ -445,6 +445,10 @@ test("serves the isolated F.R.I.D.A.Y. 3D intelligence lab", async () => {
     assert.match(page, /Fish Audio próprio quando configurado; sem credenciais, usa voz local/);
     assert.match(page, /id="intelligence-model-import" type="file" accept="\.glb,model\/gltf-binary" hidden/);
     assert.match(appScript, /import \{ createIntelligenceLab \} from "\.\/intelligence-lab\.js"/);
+    assert.match(appScript, /async function speakJarvisText\(text\)/);
+    assert.match(appScript, /fetch\("\/api\/jarvis\/voice"/);
+    assert.match(appScript, /else if \(result\.local\) \{\s*void speakJarvisText\(result\.answer\)/);
+    assert.match(appScript, /void speakJarvisText\(presentationBriefing\)/);
     assert.match(appScript, /intelligenceLab\?\.setActive\(nextEnvironment === "intelligence"\)/);
     assert.match(appScript, /const activeBrand = currentEnvironment === "intelligence" \? "friday" : "jarvis"/);
     assert.match(appScript, /brandName\.setAttribute\("aria-hidden", String\(brandName\.dataset\.brandName !== activeBrand\)\)/);
@@ -484,6 +488,63 @@ test("serves the isolated F.R.I.D.A.Y. 3D intelligence lab", async () => {
     assert.match(fridayAlignmentStyles, /\.app-shell\[data-environment="intelligence"\] \.dashboard\s*\{[^}]*grid-template-columns:\s*minmax\(0, 3\.4fr\) minmax\(220px, 1fr\)/);
     assert.match(fridayAlignmentStyles, /\.app-shell\[data-environment="intelligence"\] \.left-column\s*\{\s*display:\s*none;/);
     assert.match(fridayAlignmentStyles, /\.app-shell\[data-environment="intelligence"\] #interface-atmosphere-canvas\s*\{[^}]*hue-rotate\(155deg\)/);
+  });
+});
+
+test("J.A.R.V.I.S. Fish Audio route uses its own profile", async () => {
+  let receivedSpeech;
+  await withServer({
+    env: {
+      FISH_AUDIO_API_KEY: "jarvis-private-key",
+      FISH_AUDIO_VOICE_ID: "jarvis-voice",
+      FRIDAY_FISH_AUDIO_API_KEY: "friday-private-key",
+      FRIDAY_FISH_AUDIO_VOICE_ID: "friday-voice",
+    },
+    speech: async (text, settings) => {
+      receivedSpeech = { text, settings };
+      return "/api/audio/00000000-0000-4000-8000-000000000002";
+    },
+  }, async (baseUrl) => {
+    const response = await fetch(`${baseUrl}/api/jarvis/voice`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text: "Resposta local do J.A.R.V.I.S." }),
+    });
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), {
+      audioUrl: "/api/audio/00000000-0000-4000-8000-000000000002",
+    });
+    assert.equal(receivedSpeech.text, "Resposta local do J.A.R.V.I.S.");
+    assert.equal(receivedSpeech.settings.fishKey, "jarvis-private-key");
+    assert.equal(receivedSpeech.settings.voiceId, "jarvis-voice");
+    assert.equal(receivedSpeech.settings.fishModel, "s3-pro-free");
+    assert.equal(receivedSpeech.settings.fridayFishKey, "friday-private-key");
+  });
+});
+
+test("J.A.R.V.I.S. voice route reports missing main profile instead of using F.R.I.D.A.Y. credentials", async () => {
+  let speechCalled = false;
+  await withServer({
+    env: {
+      FRIDAY_FISH_AUDIO_API_KEY: "friday-private-key",
+      FRIDAY_FISH_AUDIO_VOICE_ID: "friday-voice",
+    },
+    speech: async () => {
+      speechCalled = true;
+      return "/api/audio/unexpected";
+    },
+  }, async (baseUrl) => {
+    const response = await fetch(`${baseUrl}/api/jarvis/voice`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text: "Resposta local." }),
+    });
+    assert.equal(response.status, 503);
+    assert.deepEqual(await response.json(), {
+      configured: false,
+      error: "Fish Audio do J.A.R.V.I.S. não está configurado.",
+    });
+    assert.equal(speechCalled, false);
   });
 });
 
@@ -535,6 +596,95 @@ test("F.R.I.D.A.Y. Fish Audio uses separate server credentials", async () => {
       body: JSON.stringify({ text: "x".repeat(4001) }),
     });
     assert.equal(oversized.status, 413);
+  });
+});
+
+test("F.R.I.D.A.Y. synthesis sends its own Fish Audio credentials and audio route", async () => {
+  const requests = [];
+  await withServer({
+    env: {
+      FRIDAY_FISH_AUDIO_API_KEY: "friday-private-key",
+      FRIDAY_FISH_AUDIO_VOICE_ID: "friday-voice",
+      FRIDAY_FISH_AUDIO_MODEL: "friday-model",
+    },
+    fetcher: async (url, options) => {
+      requests.push({ url, options });
+      return new Response(Buffer.from("friday-audio"), {
+        status: 200,
+        headers: { "Content-Type": "audio/mpeg" },
+      });
+    },
+  }, async (baseUrl) => {
+    const response = await fetch(`${baseUrl}/api/friday/voice`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text: "Resposta privada da F.R.I.D.A.Y." }),
+    });
+    assert.equal(response.status, 200);
+    const { audioUrl } = await response.json();
+    assert.match(audioUrl, /^\/api\/friday\/audio\/[\da-f-]{36}$/i);
+    assert.equal(requests.length, 1);
+    assert.equal(requests[0].url, "https://api.fish.audio/v1/tts");
+    assert.equal(requests[0].options.headers.Authorization, "Bearer friday-private-key");
+    assert.equal(requests[0].options.headers.model, "friday-model");
+    assert.deepEqual(JSON.parse(requests[0].options.body), {
+      text: "Resposta privada da F.R.I.D.A.Y.",
+      reference_id: "friday-voice",
+      format: "mp3",
+    });
+
+    const audio = await fetch(new URL(audioUrl, baseUrl));
+    assert.equal(audio.status, 200);
+    assert.equal(audio.headers.get("content-type"), "audio/mpeg");
+    assert.equal(await audio.text(), "friday-audio");
+
+    const status = await fetch(`${baseUrl}/api/status`);
+    const statusText = await status.text();
+    assert.doesNotMatch(statusText, /friday-private-key|friday-voice/);
+  });
+});
+
+test("J.A.R.V.I.S. audio falls back to the local cache when FastAPI returns 404", async () => {
+  const requests = [];
+  await withServer({
+    env: { ...TEST_ENV, JARVIS_FASTAPI_URL: "http://python.local" },
+    gemini: async () => "Resposta de teste do J.A.R.V.I.S.",
+    fetcher: async (url, options) => {
+      requests.push({ url, options });
+      if (url === "https://api.fish.audio/v1/tts") {
+        return new Response(Buffer.from("jarvis-audio"), {
+          status: 200,
+          headers: { "Content-Type": "audio/mpeg" },
+        });
+      }
+      if (url.startsWith("http://python.local/api/audio/")) {
+        return new Response(JSON.stringify({ detail: "Not Found" }), {
+          status: 404,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      throw new Error(`URL inesperada: ${url}`);
+    },
+  }, async (baseUrl) => {
+    const chat = await fetch(`${baseUrl}/api/chat`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ message: "Faz um teste breve de voz.", mode: "turbo" }),
+    });
+    assert.equal(chat.status, 200);
+    const result = await chat.json();
+    assert.equal(result.audioUrl?.startsWith("/api/audio/"), true);
+
+    const audio = await fetch(new URL(result.audioUrl, baseUrl));
+    assert.equal(audio.status, 200);
+    assert.equal(audio.headers.get("content-type"), "audio/mpeg");
+    assert.equal(await audio.text(), "jarvis-audio");
+    assert.equal(requests[0].options.headers.Authorization, `Bearer ${TEST_ENV.FISH_AUDIO_API_KEY}`);
+    assert.equal(
+      JSON.parse(requests[0].options.body).reference_id,
+      TEST_ENV.FISH_AUDIO_VOICE_ID,
+    );
+    assert.equal(requests[1].url.startsWith("http://python.local/api/audio/"), true);
   });
 });
 

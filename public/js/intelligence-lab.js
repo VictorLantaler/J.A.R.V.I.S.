@@ -520,9 +520,7 @@ export function createIntelligenceLab(root) {
   let modelParts = new Map();
   let selectedComponent = null;
   let active = false;
-  let fridayVoiceEnabled = "speechSynthesis" in window
-    && typeof SpeechSynthesisUtterance === "function"
-    && Boolean(window.jarvisSpeechCoordinator?.enqueueFriday)
+  let fridayVoiceEnabled = Boolean(window.jarvisSpeechCoordinator?.enqueueFriday)
     && Boolean(window.jarvisSpeechCoordinator?.enqueueFridayAudio);
   let fridayVoiceRequest = null;
   let animationFrame = 0;
@@ -696,6 +694,9 @@ export function createIntelligenceLab(root) {
       if (!statusResponse.ok) throw new Error(status.error || "Não foi possível verificar a voz da F.R.I.D.A.Y.");
       if (!active || !fridayVoiceEnabled) return;
       if (!status.configured) {
+        if (!("speechSynthesis" in window) || typeof SpeechSynthesisUtterance !== "function") {
+          throw new Error("A voz local da F.R.I.D.A.Y. não está disponível neste navegador.");
+        }
         window.jarvisSpeechCoordinator.enqueueFriday(message, {
           lang: "pt-PT",
           rate: 0.96,
@@ -744,9 +745,7 @@ export function createIntelligenceLab(root) {
       "aria-label",
       fridayVoiceEnabled ? "Desativar voz da F.R.I.D.A.Y." : "Ativar voz da F.R.I.D.A.Y.",
     );
-    ui.voiceToggle.disabled = !("speechSynthesis" in window)
-      || typeof SpeechSynthesisUtterance !== "function"
-      || !window.jarvisSpeechCoordinator?.enqueueFriday
+    ui.voiceToggle.disabled = !window.jarvisSpeechCoordinator?.enqueueFriday
       || !window.jarvisSpeechCoordinator?.enqueueFridayAudio;
     ui.voiceToggle.title = ui.voiceToggle.disabled
       ? "Síntese de voz coordenada indisponível neste navegador"

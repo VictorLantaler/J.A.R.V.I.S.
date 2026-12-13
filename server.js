@@ -192,7 +192,12 @@ async function askGemini(prompt, history, settings) {
   return answer;
 }
 
-async function synthesizeSpeech(text, settings, audioRoute = "/api/audio") {
+async function synthesizeSpeech(
+  text,
+  settings,
+  audioRoute = "/api/audio",
+  fetcher = fetch,
+) {
   if (!settings.fishKey || !settings.voiceId) {
     throw new ProviderError("Fish Audio não está configurado. Confira as credenciais no .env.", 503);
   }
@@ -206,6 +211,7 @@ async function synthesizeSpeech(text, settings, audioRoute = "/api/audio") {
       model: settings.fishModel,
     },
     "Fish Audio",
+    { fetcher },
   );
   const audio = Buffer.from(await response.arrayBuffer());
   if (!audio.length) throw new ProviderError("Fish Audio retornou um áudio vazio.");
@@ -221,14 +227,16 @@ async function synthesizeSpeech(text, settings, audioRoute = "/api/audio") {
 export function createApp({
   env = process.env,
   gemini = askGemini,
-  speech = synthesizeSpeech,
-  fridaySpeech = (text, settings) => synthesizeSpeech(text, settings, "/api/friday/audio"),
+  speech,
+  fridaySpeech,
   fetcher = fetch,
   reminderStorePath = path.join(ROOT, "data", "reminders.json"),
   clock = () => new Date(),
 } = {}) {
   const app = express();
   const fastapiUrl = env.JARVIS_FASTAPI_URL?.trim();
+  const synthesizeJarvis = speech
+    ?? ((text, settings) => synthesizeSpeech(text, settings, "/api/audio", fetcher));
   const reminderStore = new ReminderStore(reminderStorePath);
   const pendingReminders = new Map();
   const pendingReminderTtlMs = 10 * 60 * 1000;
@@ -435,6 +443,32 @@ export function createApp({
     });
   });
 
+  app.post("/api/jarvis/voice", async (request, response, next) => {
+    try {
+      const { text } = request.body ?? {};
+      if (typeof text !== "string" || !text.trim()) {
+        response.status(400).json({ error: "A resposta do J.A.R.V.I.S. está vazia." });
+        return;
+      }
+      if (text.length > MAX_MESSAGE_LENGTH) {
+        response.status(413).json({ error: "A resposta de voz deve ter até 4000 caracteres." });
+        return;
+      }
+      const settings = getSettings(env);
+      if (!settings.fishKey || !settings.voiceId) {
+        response.status(503).json({
+          configured: false,
+          error: "Fish Audio do J.A.R.V.I.S. não está configurado.",
+        });
+        return;
+      }
+      const audioUrl = await synthesizeJarvis(text.trim(), settings);
+      response.json({ audioUrl });
+    } catch (error) {
+      next(error);
+    }
+  });
+
   app.route("/api/friday/voice")
     .get((_request, response) => {
       const settings = getSettings(env);
@@ -460,7 +494,14 @@ export function createApp({
           });
           return;
         }
-        const audioUrl = await fridaySpeech(text.trim(), {
+        const synthesizeFriday = fridaySpeech
+          ?? ((speechText, speechSettings) => synthesizeSpeech(
+            speechText,
+            speechSettings,
+            "/api/friday/audio",
+            fetcher,
+          ));
+        const audioUrl = await synthesizeFriday(text.trim(), {
           fishKey: settings.fridayFishKey,
           voiceId: settings.fridayVoiceId,
           fishModel: settings.fridayFishModel,
@@ -491,15 +532,18 @@ export function createApp({
           cache: "no-store",
         });
         if (!upstream.ok) {
-          const body = await upstream.json().catch(() => ({}));
-          response.status(upstream.status).json({
-            error: body.detail?.message || body.detail || "Áudio não encontrado.",
-          });
+          if (upstream.status !== 404) {
+            const body = await upstream.json().catch(() => ({}));
+            response.status(upstream.status).json({
+              error: body.detail?.message || body.detail || "Não foi possível obter o áudio.",
+            });
+            return;
+          }
+        } else {
+          response.type(upstream.headers.get("content-type") || "audio/mpeg");
+          response.send(Buffer.from(await upstream.arrayBuffer()));
           return;
         }
-        response.type(upstream.headers.get("content-type") || "audio/mpeg");
-        response.send(Buffer.from(await upstream.arrayBuffer()));
-        return;
       } catch {
         // Continue with the existing Node.js audio cache.
       }
@@ -679,7 +723,7 @@ export function createApp({
 
       const result = { answer, state: "standby" };
       try {
-        result.audioUrl = await speech(answer, settings);
+        result.audioUrl = await synthesizeJarvis(answer, settings);
         result.state = "speaking";
       } catch (error) {
         result.voiceError = `Resposta recebida; não foi possível gerar voz: ${error.message}`;

@@ -59,6 +59,7 @@ let activeAudio = null;
 let activeSpeechItem = null;
 let activeNativeSpeech = null;
 let activeNativeSpeechItem = null;
+let jarvisSpeechRequest = null;
 let speechStartTimer = null;
 let presentationBriefing = "";
 const speechQueue = [];
@@ -979,7 +980,8 @@ function releaseSpeechItem(item) {
 function playNextSpeech() {
   if (activeAudio || activeNativeSpeech) return;
   let item;
-  let hadError = false;
+  let hadJarvisError = false;
+  let hadFridayError = false;
   while (speechQueue.length) {
     item = speechQueue[0];
     if (!item.ready && !item.error && item.url) {
@@ -988,7 +990,8 @@ function playNextSpeech() {
     }
     speechQueue.shift();
     if (item.error) {
-      hadError = true;
+      if (item.owner === "friday") hadFridayError = true;
+      else hadJarvisError = true;
       releaseSpeechItem(item);
       if (item.owner === "friday") {
         item.onError?.(new Error("Não foi possível descarregar o áudio da F.R.I.D.A.Y."));
@@ -1001,8 +1004,9 @@ function playNextSpeech() {
     break;
   }
   if (!item) {
+    if (hadFridayError && !hadJarvisError) return;
     voiceStopButton.disabled = true;
-    if (!hadError) setVoiceStatus("FISH AUDIO PRONTO");
+    if (!hadJarvisError) setVoiceStatus("FISH AUDIO PRONTO");
     if (currentState === "speaking") setAssistantState("standby");
     if (currentState !== "processing" && currentState !== "listening") setTelemetryActive(false);
     return;
@@ -1025,7 +1029,15 @@ function playNextSpeech() {
       window.clearTimeout(speechStartTimer);
       activeNativeSpeech = null;
       activeNativeSpeechItem = null;
-      if (speechQueue.length) playNextSpeech();
+      if (speechQueue.length) {
+        if (item.owner !== "friday" && speechQueue[0].owner === "friday") {
+          voiceStopButton.disabled = true;
+          setVoiceStatus("VOZ DO NAVEGADOR PRONTA");
+          if (currentState === "speaking") setAssistantState("standby");
+          if (currentState !== "processing" && currentState !== "listening") setTelemetryActive(false);
+        }
+        playNextSpeech();
+      }
       else if (item.owner !== "friday") {
         voiceStopButton.disabled = true;
         setVoiceStatus("VOZ DO NAVEGADOR PRONTA");
@@ -1072,7 +1084,14 @@ function playNextSpeech() {
     releaseSpeechItem(item);
     activeAudio = null;
     activeSpeechItem = null;
-    if (speechQueue.length) playNextSpeech();
+    if (speechQueue.length) {
+      if (item.owner !== "friday" && speechQueue[0].owner === "friday") {
+        voiceStopButton.disabled = true;
+        setVoiceStatus("FISH AUDIO PRONTO");
+        if (currentState === "speaking") setAssistantState("standby");
+      }
+      playNextSpeech();
+    }
     else if (item.owner !== "friday") {
       voiceStopButton.disabled = true;
       setVoiceStatus("FISH AUDIO PRONTO");
@@ -1158,6 +1177,46 @@ function enqueueLocalSpeech(text, options = {}) {
   return true;
 }
 
+async function speakJarvisText(text) {
+  jarvisSpeechRequest?.abort();
+  const request = new AbortController();
+  jarvisSpeechRequest = request;
+  try {
+    const response = await fetch("/api/jarvis/voice", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text }),
+      signal: request.signal,
+    });
+    const result = await response.json();
+    if (jarvisSpeechRequest !== request) return;
+    if (response.status === 503 && result.configured === false) {
+      if (!enqueueLocalSpeech(text)) {
+        if (currentState === "processing") setAssistantState("standby");
+        setTelemetryActive(false);
+      }
+      return;
+    }
+    if (!response.ok) throw new Error(result.error || "Não foi possível gerar a voz do J.A.R.V.I.S.");
+    if (typeof result.audioUrl !== "string") {
+      throw new Error("O servidor não devolveu áudio do Fish Audio.");
+    }
+    setAssistantState("speaking", "Preparando áudio Fish Audio");
+    setTelemetryActive(true);
+    enqueueSpeech(result.audioUrl);
+  } catch (error) {
+    if (error.name === "AbortError") return;
+    setVoiceStatus("FISH AUDIO INDISPONÍVEL", "unavailable");
+    if (currentState === "speaking" || currentState === "processing") {
+      setAssistantState("standby");
+    }
+    setTelemetryActive(false);
+    showToast(error.message);
+  } finally {
+    if (jarvisSpeechRequest === request) jarvisSpeechRequest = null;
+  }
+}
+
 function cancelSpeechOwner(owner) {
   for (let index = speechQueue.length - 1; index >= 0; index -= 1) {
     if (speechQueue[index].owner !== owner) continue;
@@ -1184,6 +1243,8 @@ function cancelSpeechOwner(owner) {
 }
 
 function stopSpeech() {
+  jarvisSpeechRequest?.abort();
+  jarvisSpeechRequest = null;
   speechQueue.splice(0).forEach(releaseSpeechItem);
   if (activeNativeSpeech) {
     activeNativeSpeech.onend = null;
@@ -1448,7 +1509,7 @@ async function submitCommand(message) {
     pushNotification(
       result.local ? "COMANDO LOCAL" : "RESPOSTA RECEBIDA",
       result.local
-        ? "Processado localmente; nenhum provedor de IA foi chamado."
+        ? "Comando processado localmente, sem modelo de IA; a voz pode ser gerada pelo Fish Audio."
         : "Solicitação processada nesta sessão.",
       "normal",
     );
@@ -1457,10 +1518,7 @@ async function submitCommand(message) {
       setTelemetryActive(true);
       enqueueSpeech(result.audioUrl);
     } else if (result.local) {
-      if (!enqueueLocalSpeech(result.answer)) {
-        if (currentState === "processing") setAssistantState("standby");
-        setTelemetryActive(false);
-      }
+      void speakJarvisText(result.answer);
     } else {
       const voiceError = result.voiceError || "O servidor não devolveu áudio do Fish Audio.";
       setVoiceStatus("FISH AUDIO INDISPONÍVEL", "unavailable");
@@ -1711,7 +1769,7 @@ async function preparePresentationBriefing() {
   ]);
   presentationBriefing = createPresentationBriefing(weather, tasks, reminders);
   presentationSpeakButton.disabled = false;
-  enqueueLocalSpeech(presentationBriefing);
+  void speakJarvisText(presentationBriefing);
 }
 
 function speakPresentationBriefing() {
@@ -1720,7 +1778,7 @@ function speakPresentationBriefing() {
     return;
   }
   stopSpeech();
-  enqueueLocalSpeech(presentationBriefing);
+  void speakJarvisText(presentationBriefing);
 }
 
 function setupPrivacyDialog() {
