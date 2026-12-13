@@ -131,7 +131,7 @@ As fases são incrementais: cada uma deve preservar os critérios das fases ante
 
 - Dashboard escuro laranja/âmbar em HTML e CSS, servido por Express.
 - Identidade visual premium em preto, âmbar e dourado suave, com hierarquia tipográfica e dimensões legíveis em desktop e telas pequenas.
-- Núcleo 3D animado em Three.js: esfera geométrica com malha vetorial, anéis inclinados em rotação, partículas orbitais e estados de standby, listening, processing, speaking e error.
+- Núcleo holográfico 3D animado em Three.js: malha poliédrica cristalina, circuitos luminosos, anéis orbitais inclinados e partículas, com estados de standby, listening, processing, speaking e error; sem globo ou carcaça mecânica.
 - HUD desktop em tela inteira, sem largura máxima do dashboard; composição central cresce com o viewport e câmera Three.js enquadra os anéis em proporção à área 3D.
 - Regras de layout verificáveis para monitores grandes/ultrawide, telas intermédias e dispositivos estreitos; painéis laterais continuam presentes e podem rolar em ecrãs de menor altura.
 - Relógio, data e calendário locais.

@@ -1,4 +1,5 @@
-from fastapi import FastAPI
+from fastapi import FastAPI, Response
+from fastapi.responses import RedirectResponse
 
 from backend.app.api.routes.chat import router as chat_router
 from backend.app.api.routes.status import router as status_router
@@ -33,6 +34,16 @@ app.include_router(computer_router)
 app.include_router(research_router)
 app.include_router(automation_router)
 app.include_router(security_router)
+
+
+@app.get("/", include_in_schema=False)
+def root() -> RedirectResponse:
+    return RedirectResponse(url="/docs")
+
+
+@app.get("/favicon.ico", include_in_schema=False)
+def favicon() -> Response:
+    return Response(status_code=204)
 
 
 @app.get("/api/health")

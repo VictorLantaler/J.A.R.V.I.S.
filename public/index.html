@@ -23,6 +23,7 @@
     </div>
 
     <div class="app-shell is-booting" id="app" data-environment="command">
+      <canvas id="interface-atmosphere-canvas" aria-hidden="true"></canvas>
       <canvas id="ambient-canvas" aria-hidden="true"></canvas>
       <header class="topbar">
         <div class="brand-lockup">
@@ -78,7 +79,7 @@
                     </radialGradient>
                     <radialGradient id="globe-shading" cx="30%" cy="24%" r="78%">
                       <stop offset=".48" stop-color="#fff" stop-opacity="0" />
-                      <stop offset="1" stop-color="#050505" stop-opacity=".76" />
+                      <stop offset="1" stop-color="#050403" stop-opacity=".76" />
                     </radialGradient>
                     <radialGradient id="globe-glint" cx="35%" cy="25%" r="75%">
                       <stop offset="0" stop-color="#F0AC38" stop-opacity=".34" />
@@ -130,18 +131,40 @@
           <section class="hud-panel calendar-panel" aria-labelledby="calendar-heading">
             <div class="panel-heading">
               <span class="section-index">03</span>
-              <h2 id="calendar-heading">CALENDÁRIO</h2>
+              <h2 id="calendar-heading">AGENDA E CALENDÁRIO</h2>
               <span class="panel-live">LOCAL</span>
             </div>
             <div class="calendar-title">
-              <button class="calendar-nav" id="calendar-previous" type="button" aria-label="Mês anterior">‹</button>
+              <button class="calendar-nav" id="calendar-previous" type="button" aria-label="Mês anterior">&lt;</button>
               <span id="calendar-month">---</span><span id="calendar-year">----</span>
-              <button class="calendar-nav" id="calendar-next" type="button" aria-label="Mês seguinte">›</button>
+              <button class="calendar-nav" id="calendar-next" type="button" aria-label="Mês seguinte">&gt;</button>
             </div>
             <div class="calendar-grid" id="calendar-grid" aria-label="Calendário do mês"></div>
             <div class="panel-rule"></div>
             <div class="data-line"><span>EVENTOS DO DIA</span><strong class="muted-value" id="calendar-events">NÃO CONFIGURADO</strong></div>
             <div class="data-line"><span>PRÓXIMO LEMBRETE</span><strong id="upcoming-reminder">NENHUM</strong></div>
+          </section>
+
+          <section class="hud-panel status-card-panel reminders-panel" aria-labelledby="reminders-heading" hidden>
+            <div class="panel-heading">
+              <span class="section-index">RMD</span>
+              <h2 id="reminders-heading">LEMBRETES</h2>
+              <span class="panel-live" id="reminders-status">A AGUARDAR</span>
+            </div>
+            <ul class="session-list reminder-list" id="reminder-list" aria-live="polite">
+              <li class="session-list-empty">A carregar lembretes...</li>
+            </ul>
+          </section>
+
+          <section class="hud-panel status-card-panel recent-activity-panel" aria-labelledby="recent-activity-heading" hidden>
+            <div class="panel-heading">
+              <span class="section-index">11</span>
+              <h2 id="recent-activity-heading">ATIVIDADE RECENTE</h2>
+              <span class="panel-live">SESSÃO</span>
+            </div>
+            <div class="data-line"><span>ÚLTIMO COMANDO</span><strong id="recent-command">NENHUM</strong></div>
+            <div class="data-line"><span>ÚLTIMA OPERAÇÃO</span><strong id="recent-operation">STANDBY</strong></div>
+            <div class="data-line"><span>EVENTO</span><strong id="recent-event">SESSÃO INICIADA</strong></div>
           </section>
 
           <section class="hud-panel system-monitor-panel" aria-labelledby="system-monitor-heading" hidden>
@@ -153,7 +176,7 @@
             <div class="system-metrics" aria-live="polite">
               <div class="system-metric"><span>CPU</span><strong id="system-cpu">N/D</strong></div>
               <div class="system-metric"><span>RAM</span><strong id="system-memory">N/D</strong></div>
-              <div class="system-metric"><span>LATÊNCIA</span><strong id="system-latency">N/D</strong></div>
+              <div class="system-metric"><span>LATÊNCIA LOCAL</span><strong id="system-latency">N/D</strong></div>
               <div class="system-metric"><span>REDE</span><strong class="system-network" id="system-network"><i></i>N/D</strong></div>
             </div>
             <div class="system-activity">
@@ -172,6 +195,18 @@
               </svg>
             </div>
           </section>
+
+          <section class="hud-panel status-card-panel active-systems-panel" aria-labelledby="active-systems-heading" hidden>
+            <div class="panel-heading">
+              <span class="section-index">07</span>
+              <h2 id="active-systems-heading">SISTEMAS ATIVOS</h2>
+              <span class="panel-live">ESTADO REAL</span>
+            </div>
+            <div class="data-line"><span>INTELIGÊNCIA</span><strong id="active-ai-status">N/D</strong></div>
+            <div class="data-line"><span>VOZ</span><strong id="active-voice-status">N/D</strong></div>
+            <div class="data-line"><span>AUTOMAÇÃO</span><strong id="active-task-status">N/D</strong></div>
+          </section>
+
         </aside>
 
         <section class="center-stage" aria-label="Núcleo e conversa J.A.R.V.I.S.">
@@ -192,18 +227,14 @@
             </button>
           </nav>
           <div class="core-wrap">
-            <canvas id="core-canvas" aria-label="Núcleo holográfico tridimensional animado"></canvas>
-            <div class="core-grid" aria-hidden="true"></div>
-            <div class="core-vignette" aria-hidden="true"></div>
+            <canvas id="reactor-canvas" aria-label="Núcleo holográfico tridimensional J.A.R.V.I.S."></canvas>
             <div class="core-center-label" aria-hidden="true">
               <span class="core-center-overline">PERSONAL AI</span>
               <span class="core-center-name">J.A.R.V.I.S.</span>
               <span class="core-center-sub">NEURAL INTERFACE</span>
             </div>
             <div class="core-readout readout-top"><span>ESTADO / VISUAL</span><strong id="energy-readout">NOMINAL</strong></div>
-            <div class="core-readout readout-bottom"><span>MALHA VETORIAL</span><strong>ATIVA</strong></div>
-            <div class="core-tick tick-left" aria-hidden="true"></div>
-            <div class="core-tick tick-right" aria-hidden="true"></div>
+            <div class="core-readout readout-bottom"><span>REATOR / GEOMETRIA</span><strong>ATIVA</strong></div>
             <div class="core-controls" role="group" aria-label="Controlos de zoom do núcleo">
               <button type="button" data-core-action="zoom-in" aria-label="Aumentar zoom do núcleo" title="Aumentar zoom">+</button>
               <button type="button" data-core-action="zoom-out" aria-label="Diminuir zoom do núcleo" title="Diminuir zoom">−</button>
@@ -233,7 +264,7 @@
             <div class="conversation-feed" id="conversation-feed" aria-live="polite">
               <p class="empty-state"><span class="empty-cross">+</span> Canal seguro local preparado. Envie uma mensagem para iniciar.</p>
             </div>
-            <section class="command-dock" aria-label="Barra de conversa e comandos">
+            <section class="command-dock" aria-label="Barra de conversa, comandos e controlo de áudio">
               <div class="voice-status" id="voice-status-label"><span class="voice-led"></span><span id="voice-status-text">A INICIAR VOZ</span></div>
               <button class="mic-button" id="microphone-button" type="button" aria-label="Iniciar reconhecimento de voz" aria-pressed="false" title="Falar um comando">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3h8v11H8zM5 11v1a7 7 0 0 0 14 0v-1M12 19v2m-4 0h8"/></svg>
@@ -272,6 +303,39 @@
             <div class="data-line"><span>IDIOMA</span><strong>PT-BR</strong></div>
           </section>
 
+          <section class="hud-panel status-card-panel neural-processing-panel" aria-labelledby="neural-processing-heading" hidden>
+            <div class="panel-heading">
+              <span class="section-index">05</span>
+              <h2 id="neural-processing-heading">PROCESSAMENTO NEURAL</h2>
+              <span class="panel-live" id="neural-live-status">EM ESPERA</span>
+            </div>
+            <div class="data-line"><span>ESTADO</span><strong id="neural-state">STANDBY</strong></div>
+            <div class="data-line"><span>MODELO</span><strong id="neural-model">NÃO DISPONÍVEL</strong></div>
+            <div class="data-line"><span>OPERAÇÕES</span><strong id="neural-operations">00 EM EXECUÇÃO</strong></div>
+          </section>
+
+          <section class="hud-panel status-card-panel memory-panel" aria-labelledby="memory-heading" hidden>
+            <div class="panel-heading">
+              <span class="section-index">06</span>
+              <h2 id="memory-heading">MEMÓRIA DO SISTEMA</h2>
+              <span class="panel-live">SISTEMA</span>
+            </div>
+            <div class="data-line"><span>UTILIZADA</span><strong id="memory-used">N/D</strong></div>
+            <div class="data-line"><span>DISPONÍVEL</span><strong id="memory-available">N/D</strong></div>
+            <div class="data-line"><span>ARMAZENAMENTO</span><strong id="storage-status">NÃO DISPONÍVEL</strong></div>
+          </section>
+
+          <section class="hud-panel status-card-panel connectivity-panel" aria-labelledby="connectivity-heading" hidden>
+            <div class="panel-heading">
+              <span class="section-index">08</span>
+              <h2 id="connectivity-heading">CONECTIVIDADE</h2>
+              <span class="panel-live">LIGAÇÃO</span>
+            </div>
+            <div class="data-line"><span>REDE DO NAVEGADOR</span><strong id="connectivity-network">N/D</strong></div>
+            <div class="data-line"><span>SERVIDOR LOCAL</span><strong id="connectivity-server">N/D</strong></div>
+            <div class="data-line"><span>LATÊNCIA DO SERVIDOR</span><strong id="connectivity-latency">N/D</strong></div>
+          </section>
+
           <section class="hud-panel intelligence-panel" aria-labelledby="intelligence-heading" hidden>
             <div class="panel-heading">
               <span class="section-index">05</span>
@@ -280,6 +344,37 @@
             <div class="module-row"><span class="module-orb" id="ai-orb"></span><div class="module-copy"><strong id="ai-provider">GEMINI</strong><span id="ai-model">CONFIGURANDO...</span></div><span class="module-status" id="ai-status">---</span></div>
             <div class="module-row"><span class="module-orb" id="voice-orb"></span><div class="module-copy"><strong>FISH AUDIO</strong><span id="voice-model">SÍNTESE DE VOZ</span></div><span class="module-status" id="voice-status">---</span></div>
             <p class="micro-copy" id="provider-note">Configuração indica disponibilidade local, não conexão confirmada.</p>
+          </section>
+
+          <section class="hud-panel status-card-panel intelligent-memory-panel" aria-labelledby="intelligent-memory-heading" hidden>
+            <div class="panel-heading">
+              <span class="section-index">MEM</span>
+              <h2 id="intelligent-memory-heading">MEMÓRIA INTELIGENTE</h2>
+              <span class="panel-live" id="intelligent-memory-state">VAZIA</span>
+            </div>
+            <div class="data-line"><span>MENSAGENS NA SESSÃO</span><strong id="intelligent-memory-count">00</strong></div>
+            <div class="data-line"><span>PERSISTÊNCIA</span><strong>VOLÁTIL</strong></div>
+          </section>
+
+          <section class="hud-panel status-card-panel learning-panel" aria-labelledby="learning-heading" hidden>
+            <div class="panel-heading">
+              <span class="section-index">AI+</span>
+              <h2 id="learning-heading">APRENDIZAGEM</h2>
+              <span class="panel-live">NÃO CONFIGURADA</span>
+            </div>
+            <div class="data-line"><span>APRENDIZAGEM CONTÍNUA</span><strong>NÃO IMPLEMENTADA</strong></div>
+            <div class="data-line"><span>RETENÇÃO ENTRE SESSÕES</span><strong>NÃO DISPONÍVEL</strong></div>
+          </section>
+
+          <section class="hud-panel status-card-panel contextual-analysis-panel" aria-labelledby="contextual-analysis-heading" hidden>
+            <div class="panel-heading">
+              <span class="section-index">CTX</span>
+              <h2 id="contextual-analysis-heading">ANÁLISE CONTEXTUAL</h2>
+              <span class="panel-live" id="contextual-operation">STANDBY</span>
+            </div>
+            <div class="data-line"><span>MODO DE RESPOSTA</span><strong id="contextual-mode">TURBO</strong></div>
+            <div class="data-line"><span>CONTEXTO DA SESSÃO</span><strong id="contextual-message-count">00 / VOLÁTIL</strong></div>
+            <div class="data-line"><span>ANALISADOR DEDICADO</span><strong>NÃO CONFIGURADO</strong></div>
           </section>
 
           <section class="hud-panel notifications-panel" id="notifications-panel" aria-labelledby="notifications-heading" hidden>
@@ -350,6 +445,50 @@
             </div>
             <p class="navigation-unavailable">INTEGRAÇÃO DE MAPAS NÃO CONFIGURADA</p>
             <p class="micro-copy">Nenhum mapa, rota ou dado geográfico está ligado a esta sessão.</p>
+          </section>
+
+          <section class="hud-panel status-card-panel performance-panel" aria-labelledby="performance-heading" hidden>
+            <div class="panel-heading">
+              <span class="section-index">09</span>
+              <h2 id="performance-heading">DESEMPENHO</h2>
+              <span class="panel-live" id="performance-status">N/D</span>
+            </div>
+            <div class="data-line"><span>PROCESSADOR</span><strong id="performance-cpu">N/D</strong></div>
+            <div class="data-line"><span>MEMÓRIA RAM</span><strong id="performance-memory">N/D</strong></div>
+            <div class="data-line"><span>DESEMPENHO GERAL</span><strong id="performance-overall">N/D</strong></div>
+          </section>
+
+          <section class="hud-panel status-card-panel security-panel" aria-labelledby="security-heading" hidden>
+            <div class="panel-heading">
+              <span class="section-index">10</span>
+              <h2 id="security-heading">SEGURANÇA</h2>
+              <span class="panel-live">TRANSPARÊNCIA</span>
+            </div>
+            <div class="data-line"><span>PROTEÇÃO</span><strong>NÃO CONFIGURADO</strong></div>
+            <div class="data-line"><span>INTEGRIDADE</span><strong>NÃO DISPONÍVEL</strong></div>
+            <div class="data-line"><span>SESSÃO</span><strong>LOCAL · VOLÁTIL</strong></div>
+          </section>
+
+          <section class="hud-panel status-card-panel command-history-panel" aria-labelledby="command-history-heading" hidden>
+            <div class="panel-heading">
+              <span class="section-index">CMD</span>
+              <h2 id="command-history-heading">HISTÓRICO DE COMANDOS</h2>
+              <span class="panel-live">VOLÁTIL</span>
+            </div>
+            <ul class="session-list command-history-list" id="command-history-list" aria-live="polite">
+              <li class="session-list-empty">NENHUM COMANDO NESTA SESSÃO</li>
+            </ul>
+          </section>
+
+          <section class="hud-panel status-card-panel automation-panel" aria-labelledby="automation-heading" hidden>
+            <div class="panel-heading">
+              <span class="section-index">12</span>
+              <h2 id="automation-heading">AUTOMAÇÕES</h2>
+              <span class="panel-live" id="automation-service-status">N/D</span>
+            </div>
+            <div class="data-line"><span>EM EXECUÇÃO</span><strong id="automation-running">N/D</strong></div>
+            <div class="data-line"><span>PENDENTES</span><strong id="automation-pending">N/D</strong></div>
+            <div class="data-line"><span>ERROS</span><strong id="automation-errors">N/D</strong></div>
           </section>
         </aside>
 

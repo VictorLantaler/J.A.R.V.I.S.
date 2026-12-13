@@ -47,8 +47,11 @@ test("serves the HUD assets and truthful status without secrets", async () => {
       pageResponse,
       styleResponse,
       appResponse,
-      coreResponse,
-      quantumCoreResponse,
+      atmosphereResponse,
+      ambientHologramResponse,
+      reactorResponse,
+      retiredCoreResponse,
+      retiredQuantumCoreResponse,
       threeResponse,
       gsapResponse,
       logoResponse,
@@ -59,6 +62,9 @@ test("serves the HUD assets and truthful status without secrets", async () => {
       fetch(baseUrl),
       fetch(`${baseUrl}/css/interface.css`),
       fetch(`${baseUrl}/js/app.js`),
+      fetch(`${baseUrl}/js/interface-atmosphere.js`),
+      fetch(`${baseUrl}/js/ambient-hologram.js`),
+      fetch(`${baseUrl}/js/precision-reactor.js`),
       fetch(`${baseUrl}/js/core.js`),
       fetch(`${baseUrl}/js/quantum-core.js`),
       fetch(`${baseUrl}/vendor/three/build/three.module.js`),
@@ -79,10 +85,47 @@ test("serves the HUD assets and truthful status without secrets", async () => {
     assert.match(page, /id="presentation-speak"/);
     assert.match(page, /id="ai-mode"/);
     assert.match(page, /id="ambient-canvas"/);
+    assert.match(page, /id="interface-atmosphere-canvas" aria-hidden="true"/);
+    assert.match(page, /id="calendar-previous"[^>]*>&lt;<\/button>/);
+    assert.match(page, /id="calendar-next"[^>]*>&gt;<\/button>/);
+    for (const panel of [
+      "neural-processing-panel",
+      "memory-panel",
+      "active-systems-panel",
+      "connectivity-panel",
+      "performance-panel",
+      "security-panel",
+      "recent-activity-panel",
+      "automation-panel",
+      "reminders-panel",
+      "intelligent-memory-panel",
+      "learning-panel",
+      "contextual-analysis-panel",
+      "command-history-panel",
+    ]) {
+      assert.match(page, new RegExp(`class="hud-panel status-card-panel [^"]*${panel}`));
+    }
+    const leftColumn = page.match(/<aside class="side-column left-column"[^>]*>([\s\S]*?)<\/aside>/)?.[1];
+    const rightColumn = page.match(/<aside class="side-column right-column"[^>]*>([\s\S]*?)<\/aside>/)?.[1];
+    assert.ok(leftColumn && rightColumn, "dashboard should retain both side columns");
+    for (const panel of ["clock-panel", "calendar-panel", "reminders-panel", "recent-activity-panel"]) {
+      assert.match(leftColumn, new RegExp(`${panel}`));
+    }
+    for (const panel of ["identity-panel", "neural-processing-panel", "memory-panel", "connectivity-panel", "command-history-panel"]) {
+      assert.match(rightColumn, new RegExp(`${panel}`));
+    }
+    assert.doesNotMatch(leftColumn, /neural-processing-panel|memory-panel|connectivity-panel/);
+    assert.doesNotMatch(rightColumn, /recent-activity-panel/);
+    assert.match(page, /id="reminder-list" aria-live="polite"/);
+    assert.match(page, /id="command-history-list" aria-live="polite"/);
+    assert.match(page, /APRENDIZAGEM CONTÍNUA<\/span><strong>NÃO IMPLEMENTADA/);
+    assert.match(page, /ANALISADOR DEDICADO<\/span><strong>NÃO CONFIGURADO/);
+    assert.match(page, /aria-label="Barra de conversa, comandos e controlo de áudio"/);
     assert.match(page, /<meta name="theme-color" content="#050505"/);
     assert.match(page, /stop-color="#D99527"/);
-    assert.match(page, /<div class="core-wrap">[\s\S]*<canvas id="core-canvas"/);
+    assert.match(page, /<div class="core-wrap">[\s\S]*<canvas id="reactor-canvas"/);
     assert.match(page, /<div class="core-wrap">[\s\S]*<div class="core-center-label"/);
+    assert.doesNotMatch(page, /core-grid|core-vignette|core-tick/);
     assert.match(page, /data-environment-target="weather"/);
     assert.match(page, /id="notifications-toggle"/);
     assert.match(page, /<section class="conversation-panel"[^>]*>[\s\S]*<div class="conversation-feed" id="conversation-feed"[^>]*>[\s\S]*<section class="command-dock"[^>]*>/);
@@ -99,6 +142,7 @@ test("serves the HUD assets and truthful status without secrets", async () => {
     assert.doesNotMatch(page, /voice-toggle|FALAR RESPOSTAS/);
     assert.doesNotMatch(page, /98\.7|36\.8°C/);
     assert.equal(styleResponse.status, 200);
+    assert.equal(atmosphereResponse.status, 200);
     assert.equal(gsapResponse.status, 200);
     assert.equal(earthTextureResponse.status, 200);
     assert.match(earthTextureResponse.headers.get("content-type"), /image\/jpeg/);
@@ -107,6 +151,14 @@ test("serves the HUD assets and truthful status without secrets", async () => {
     assert.deepEqual([...earthTexture.slice(0, 3)], [0xff, 0xd8, 0xff]);
     assert.match(gsapResponse.headers.get("content-type"), /javascript/);
     assert.match(styleResponse.headers.get("content-type"), /text\/css/);
+    const atmosphereScript = await atmosphereResponse.text();
+    assert.match(atmosphereScript, /export function createInterfaceAtmosphere/);
+    assert.match(atmosphereScript, /requestAnimationFrame\(animate\)/);
+    assert.match(atmosphereScript, /STATE_PROFILES/);
+    assert.match(atmosphereScript, /PROCESSAMENTO NEURAL/);
+    assert.match(atmosphereScript, /SESSÃO ATIVA/);
+    assert.match(atmosphereScript, /prefers-reduced-motion/);
+    assert.match(atmosphereScript, /visibilitychange/);
     const styles = await styleResponse.text();
     const fullscreenStyles = styles.split("/* Full-viewport command-center composition */")[1];
     assert.ok(fullscreenStyles, "full-viewport layout rules should be served");
@@ -128,20 +180,24 @@ test("serves the HUD assets and truthful status without secrets", async () => {
     assert.match(styles, /@keyframes conversation-entry-in/);
     const darkAmberStyles = styles.split("/* Dark amber consolidation */")[1];
     assert.ok(darkAmberStyles, "dark amber rules should define the final interface layer");
-    assert.match(darkAmberStyles, /--void:\s*#050505/i);
-    assert.match(darkAmberStyles, /--surface-deep:\s*#090807/i);
-    assert.match(darkAmberStyles, /--surface:\s*#100E0B/i);
-    assert.match(darkAmberStyles, /--surface-bright:\s*#17120C/i);
+    const cinematicStyles = styles.split("/* Cinematic black and amber background */")[1];
+    assert.ok(cinematicStyles, "cinematic background rules should define the final interface layer");
+    assert.match(cinematicStyles, /--void:\s*#050505/i);
+    assert.match(cinematicStyles, /--surface-deep:\s*#0A0907/i);
+    assert.match(cinematicStyles, /--surface:\s*rgba\(10, 9, 7, \.9\)/i);
+    assert.match(cinematicStyles, /--surface-bright:\s*rgba\(14, 12, 9, \.94\)/i);
     assert.match(darkAmberStyles, /--line:\s*#493316/i);
     assert.match(darkAmberStyles, /--line-strong:\s*#704719/i);
-    assert.match(darkAmberStyles, /--orange:\s*#B87519/i);
-    assert.match(darkAmberStyles, /--orange-bright:\s*#D99527/i);
-    assert.match(darkAmberStyles, /--amber:\s*#F0AC38/i);
-    assert.match(darkAmberStyles, /--white:\s*#D8CCB5/i);
+    assert.match(cinematicStyles, /--orange:\s*#D99520/i);
+    assert.match(cinematicStyles, /--orange-bright:\s*#D99520/i);
+    assert.match(cinematicStyles, /--amber:\s*#FFB000/i);
+    assert.match(cinematicStyles, /--white:\s*#D8D2C5/i);
+    assert.match(styles, /#interface-atmosphere-canvas\s*\{[^}]*position:\s*fixed;[^}]*pointer-events:\s*none;/s);
+    assert.match(cinematicStyles, /\.app-shell\s*\{[^}]*background-image:\s*none;/s);
     assert.match(darkAmberStyles, /--muted:\s*#817765/i);
     assert.match(darkAmberStyles, /\.conversation-feed \.chat-entry\.user\s*\{[^}]*align-self:\s*flex-end;/s);
     assert.match(darkAmberStyles, /\.conversation-feed \.chat-entry\.assistant\s*\{[^}]*align-self:\s*flex-start;/s);
-    assert.match(darkAmberStyles, /\.app-shell\[data-environment="weather"\] #core-canvas\s*\{[^}]*display:\s*none;/s);
+    assert.match(darkAmberStyles, /\.app-shell\[data-environment="weather"\] #reactor-canvas\s*\{[^}]*display:\s*none;/s);
     assert.match(darkAmberStyles, /\.command-dock\s*\{[^}]*grid-template-columns:\s*minmax\(124px, max-content\) 40px 68px minmax\(0, 1fr\)/s);
     assert.match(darkAmberStyles, /#app > \.command-dock\s*\{[^}]*width:\s*min\(calc\(100vw - 40px\), 920px\)/s);
     assert.match(darkAmberStyles, /@media \(max-width: 380px\)[\s\S]*#app > \.command-dock\s*\{[^}]*width:\s*calc\(100vw - 32px\)/s);
@@ -156,65 +212,93 @@ test("serves the HUD assets and truthful status without secrets", async () => {
     assert.match(darkAmberStyles, /\.conversation-panel > \.command-dock,[\s\S]*position:\s*static;[^}]*border-top:\s*1px solid/s);
     assert.match(darkAmberStyles, /Dark Amber core geometry and compact three-zone center layout[\s\S]*\.core-center-label\s*\{[^}]*position:\s*absolute;[^}]*left:\s*50%;/s);
     assert.match(darkAmberStyles, /Dark Amber core geometry and compact three-zone center layout[\s\S]*\.core-wrap\s*\{[^}]*height:\s*clamp\(300px, 40vh, 390px\);[^}]*flex:\s*0 0 clamp/s);
+    assert.match(darkAmberStyles, /\.status-card-panel\s*\{[^}]*flex:\s*0 0 auto;/s);
+    assert.match(cinematicStyles, /\.app-shell\s*\{[^}]*background-color:\s*#050505;[^}]*background-image:\s*none;/s);
+    assert.match(cinematicStyles, /\.core-wrap::before\s*\{[^}]*rgba\(255, 176, 0, \.08\)[\s\S]*transparent 62%/s);
+    assert.match(cinematicStyles, /\.app-shell:not\(\[data-environment="command"\]\) \.core-wrap > :not\(#reactor-canvas\)\s*\{\s*display:\s*none;/s);
+    assert.match(cinematicStyles, /\.app-shell:not\(\[data-environment="command"\]\) \.center-meta\s*\{\s*visibility:\s*hidden;/s);
+    const titaniumStyles = styles.split("/* Dark titanium finish for existing controls and panels */")[1];
+    assert.ok(titaniumStyles, "metallic styles should finish the existing interface layer");
+    assert.match(titaniumStyles, /--surface-deep:\s*#101010/i);
+    assert.match(titaniumStyles, /--surface-bright:\s*rgba\(25, 25, 25, \.96\)/i);
+    assert.match(titaniumStyles, /--amber:\s*#FFB000/i);
+    assert.match(titaniumStyles, /--white:\s*#E5DFD2/i);
+    assert.match(titaniumStyles, /--muted:\s*#8C8578/i);
+    assert.match(titaniumStyles, /\.topbar,[\s\S]*\.hud-panel,[\s\S]*\.command-dock,[\s\S]*background-image:[\s\S]*linear-gradient\(135deg, rgba\(229, 223, 210, \.035\)/);
+    assert.match(titaniumStyles, /\.app-shell \.side-column > \.hud-panel\s*\{[^}]*background:\s*[\s\S]*linear-gradient\(180deg, rgba\(25, 25, 25, \.96\), rgba\(7, 7, 7, \.98\)\)/);
+    assert.match(titaniumStyles, /\.app-shell button:not\(:disabled\):active\s*\{[^}]*transform:\s*translateY\(1px\)/s);
+    const compositionStyles = styles.split("/* Integrated dashboard composition and minimal calendar controls */")[1];
+    assert.ok(compositionStyles, "composition refinements should be the final dashboard style layer");
+    assert.match(compositionStyles, /\.app-shell \.topbar\s*\{[^}]*min-height:\s*clamp\(44px, 5vh, 54px\);[^}]*border:\s*0;[^}]*border-bottom:\s*1px/s);
+    assert.match(compositionStyles, /\.app-shell \.side-column > \.hud-panel\s*\{[^}]*border-width:\s*1px;[^}]*padding:\s*clamp\(12px, 1\.1vw, 16px\)/s);
+    assert.match(compositionStyles, /\.app-shell \.calendar-title > \.calendar-nav:hover\s*\{[^}]*border:\s*0;[^}]*box-shadow:\s*none;[^}]*text-shadow:/s);
+    assert.match(compositionStyles, /\.app-shell \.calendar-grid \.calendar-day\.selected\s*\{[^}]*border:\s*1px solid[^}]*border-radius:\s*4px;/s);
+    const navigationStyles = styles.split("/* Keep the top navigation as separate controls on the unbroken black canvas. */")[1];
+    assert.ok(navigationStyles, "isolated navigation styles should be the final navigation layer");
+    assert.match(navigationStyles, /\.app-shell \.center-stage > \.environment-nav\s*\{[^}]*border:\s*0;[^}]*background:\s*transparent;[^}]*background-image:\s*none;[^}]*box-shadow:\s*none;/s);
+    assert.match(navigationStyles, /\.app-shell \.center-stage > \.environment-nav > \.environment-tabs\s*\{[^}]*border:\s*0;[^}]*background:\s*transparent;[^}]*background-image:\s*none;[^}]*box-shadow:\s*none;/s);
+    const cornerLayerStyles = styles.split("/* Keep the corner guides above the header without moving or resizing them. */")[1];
+    assert.ok(cornerLayerStyles, "corner visibility should be corrected in the final style layer");
+    assert.match(cornerLayerStyles, /\.app-shell > \.corner-mark\s*\{\s*z-index:\s*11;/);
     assert.match(darkAmberStyles, /Dark Amber core geometry and compact three-zone center layout[\s\S]*\.center-stage \.conversation-panel\s*\{[^}]*max-height:\s*210px;/s);
     assert.match(darkAmberStyles, /\.core-center-label\s*\{[^}]*--core-label-scale:\s*1;[^}]*transform:\s*translate3d\(-50%, -50%, 0\) scale\(var\(--core-label-scale\)\);/s);
-    assert.equal(coreResponse.status, 200);
-    const coreScript = await coreResponse.text();
-    assert.match(coreScript, /const CORE_SCENE_RADIUS = 5\.5;/);
-    assert.match(coreScript, /import \{ createQuantumCore \} from "\.\/quantum-core\.js"/);
-    assert.match(coreScript, /return createQuantumCore\(canvas\)/);
-    assert.equal(quantumCoreResponse.status, 200);
-    const quantumCoreScript = await quantumCoreResponse.text();
-    assert.match(quantumCoreScript, /background: 0x050403/);
-    assert.match(quantumCoreScript, /deepAmber: 0x8A4B08/);
-    assert.match(quantumCoreScript, /darkBronze: 0x59300F/);
-    assert.match(quantumCoreScript, /agedGold: 0xB87922/);
-    assert.match(quantumCoreScript, /amber: 0xE5A32E/);
-    assert.match(quantumCoreScript, /energyGold: 0xFFC65C/);
-    assert.match(quantumCoreScript, /champagne: 0xFFF1D6/);
-    assert.match(quantumCoreScript, /renderer\.setClearColor\(COLORS\.background, 0\)/);
-    assert.match(quantumCoreScript, /new THREE\.AmbientLight\(COLORS\.agedGold, 0\.48\)/);
-    assert.match(quantumCoreScript, /new THREE\.PointLight\(COLORS\.energyGold, 2\.6/);
-    assert.match(quantumCoreScript, /new THREE\.PerspectiveCamera/);
-    assert.match(quantumCoreScript, /new THREE\.WebGLRenderer/);
-    assert.match(quantumCoreScript, /const CORE_ENERGY_RADIUS = 1\.86/);
-    assert.match(quantumCoreScript, /function createHexagonPath\([^)]*\) \{\s*const path = new THREE\.Shape\(\)/);
-    assert.match(quantumCoreScript, /function createHexPrism\(/);
-    assert.match(quantumCoreScript, /function createHexRing\(/);
-    assert.match(quantumCoreScript, /new THREE\.ExtrudeGeometry/);
-    assert.match(quantumCoreScript, /new THREE\.TorusGeometry/);
-    assert.match(quantumCoreScript, /new THREE\.BoxGeometry/);
-    assert.match(quantumCoreScript, /new THREE\.CylinderGeometry/);
-    assert.match(quantumCoreScript, /new THREE\.InstancedMesh/);
-    assert.match(quantumCoreScript, /new THREE\.MeshPhysicalMaterial/);
-    assert.match(quantumCoreScript, /const coilCount = lowPower \? 8 : 10/);
-    assert.match(quantumCoreScript, /const rings = \[/);
-    assert.match(quantumCoreScript, /radius: 0\.66/);
-    assert.match(quantumCoreScript, /radius: 0\.94/);
-    assert.match(quantumCoreScript, /radius: 1\.49/);
-    assert.match(quantumCoreScript, /const pulseTween = gsap\.to\(corePulse/);
-    assert.match(quantumCoreScript, /const mechanicalTween = gsap\.to\(mechanicalMotion/);
-    assert.match(quantumCoreScript, /const ringTweens = rings\.map/);
-    assert.doesNotMatch(quantumCoreScript, /LineSegments|TubeGeometry|Points|AdditiveBlending|createSphericalTraceGeometry/);
-    assert.match(quantumCoreScript, /gsap\.timeline/);
-    assert.match(quantumCoreScript, /standby:\s*\{/);
-    assert.match(quantumCoreScript, /listening:\s*\{/);
-    assert.match(quantumCoreScript, /processing:\s*\{/);
-    assert.match(quantumCoreScript, /renderer\.setAnimationLoop/);
-    assert.match(quantumCoreScript, /const centerLabel = appShell\?\.querySelector\("\.core-center-label"\)/);
-    assert.match(quantumCoreScript, /const CORE_VISUAL_BOOST = 3/);
-    assert.match(quantumCoreScript, /ResizeObserver/);
-    assert.match(quantumCoreScript, /const visualScale = \{ value: CORE_VISUAL_BOOST \}/);
-    assert.match(quantumCoreScript, /visualScale\.value \/ CORE_VISUAL_BOOST/);
-    assert.match(quantumCoreScript, /root\.scale\.setScalar\(visualScale\.value\)/);
-    assert.match(quantumCoreScript, /geometries\.forEach\(\(geometry\) => geometry\.dispose\(\)\)/);
-    assert.match(quantumCoreScript, /ringTweens\.forEach\(\(tween\) => tween\.kill\(\)\)/);
-    assert.doesNotMatch(coreScript, /core\.rotation\.[xyz]\s*=/);
-    assert.doesNotMatch(coreScript, /position\.setXYZ|orbitalParticles\.update/);
-    assert.doesNotMatch(coreScript, /new THREE\.(?:AxesHelper|GridHelper)\(/);
-    assert.match(coreScript, /new THREE\.TextureLoader\(\)\.load\(\s*"\/assets\/earth_texture\.jpg"/);
-    assert.match(coreScript, /map:\s*earthTexture/);
-    const ambientScene = coreScript.split("export function createAmbientHologram")[1];
+    assert.equal(ambientHologramResponse.status, 200);
+    const ambientHologramScript = await ambientHologramResponse.text();
+    assert.match(ambientHologramScript, /export function createAmbientHologram/);
+    assert.doesNotMatch(ambientHologramScript, /createPrecisionReactor|createQuantumCore/);
+    assert.equal(retiredCoreResponse.status, 404);
+    assert.equal(retiredQuantumCoreResponse.status, 404);
+    assert.equal(reactorResponse.status, 200);
+    const reactorScript = await reactorResponse.text();
+    assert.match(reactorScript, /export function createPrecisionReactor/);
+    assert.match(reactorScript, /const activeReactors = new WeakMap\(\)/);
+    assert.match(reactorScript, /if \(activeReactors\.has\(canvas\)\)/);
+    assert.match(reactorScript, /activeReactors\.delete\(canvas\)/);
+    assert.match(reactorScript, /background: 0x050505/);
+    assert.match(reactorScript, /amber: 0xFFB000/);
+    assert.match(reactorScript, /energyGold: 0xFFB000/);
+    assert.match(reactorScript, /champagne: 0xFFF4DC/);
+    assert.match(reactorScript, /renderer\.setClearColor\(COLORS\.background, 0\)/);
+    assert.match(reactorScript, /new THREE\.PerspectiveCamera/);
+    assert.match(reactorScript, /new THREE\.WebGLRenderer/);
+    assert.equal((reactorScript.match(/new THREE\.WebGLRenderer\(/g) ?? []).length, 1);
+    assert.match(reactorScript, /const CORE_ENERGY_RADIUS = 2\.08/);
+    assert.match(reactorScript, /new THREE\.Points\(particleGeometry, particleMaterial\)/);
+    assert.match(reactorScript, /new THREE\.ShaderMaterial/);
+    assert.match(reactorScript, /const particleCount = lowPower \? 7_200 : 17_000/);
+    assert.match(reactorScript, /68\.0 \/ max\(1\.0, -viewPosition\.z\)/);
+    assert.match(reactorScript, /uBrightness: \{ value: 0\.94 \}/);
+    assert.match(reactorScript, /aSeed/);
+    assert.match(reactorScript, /aColor/);
+    assert.match(reactorScript, /radialWave/);
+    assert.match(reactorScript, /uDispersion/);
+    assert.match(reactorScript, /THREE\.AdditiveBlending/);
+    assert.doesNotMatch(reactorScript, /earth|globe/i);
+    assert.doesNotMatch(reactorScript, /outerHousing|coilLayer|coilCount|housingBolts|coilBoltTransforms/);
+    assert.match(reactorScript, /const pulseTween = gsap\.to\(corePulse/);
+    assert.doesNotMatch(
+      reactorScript,
+      /TorusGeometry|IcosahedronGeometry|OctahedronGeometry|EdgesGeometry|LineSegments|InstancedMesh|MeshPhysicalMaterial|wireframe|createOrbitalRing|Math\.random/,
+    );
+    assert.match(reactorScript, /speaking:\s*\{/);
+    assert.match(reactorScript, /error:\s*\{/);
+    assert.match(reactorScript, /gsap\.timeline/);
+    assert.match(reactorScript, /standby:\s*\{/);
+    assert.match(reactorScript, /listening:\s*\{/);
+    assert.match(reactorScript, /processing:\s*\{/);
+    assert.match(reactorScript, /renderer\.setAnimationLoop/);
+    assert.match(reactorScript, /renderer\.setAnimationLoop\(null\)/);
+    assert.match(reactorScript, /const centerLabel = appShell\?\.querySelector\("\.core-center-label"\)/);
+    assert.match(reactorScript, /const CORE_VISUAL_BOOST = 3/);
+    assert.match(reactorScript, /ResizeObserver/);
+    assert.match(reactorScript, /const visualScale = \{ value: CORE_VISUAL_BOOST \}/);
+    assert.match(reactorScript, /visualScale\.value \/ CORE_VISUAL_BOOST/);
+    assert.match(reactorScript, /root\.scale\.setScalar\(visualScale\.value\)/);
+    assert.match(reactorScript, /particleGeometry\.dispose\(\)/);
+    assert.doesNotMatch(reactorScript, /new THREE\.(?:AxesHelper|GridHelper)\(/);
+    assert.match(ambientHologramScript, /new THREE\.TextureLoader\(\)\.load\(\s*"\/assets\/earth_texture\.jpg"/);
+    assert.match(ambientHologramScript, /map:\s*earthTexture/);
+    const ambientScene = ambientHologramScript.split("export function createAmbientHologram")[1];
     assert.match(ambientScene, /new THREE\.MeshStandardMaterial\(\{\s*map:\s*earthTexture,\s*color:\s*0xD99527,\s*roughness:\s*1,\s*metalness:\s*0,/);
     assert.match(ambientScene, /new THREE\.AmbientLight\(0xD8CCB5, 0\.72\)/);
     assert.match(ambientScene, /new THREE\.DirectionalLight\(0xF0AC38, 2\.1\)/);
@@ -222,24 +306,45 @@ test("serves the HUD assets and truthful status without secrets", async () => {
     assert.match(ambientScene, /const targetRect = document\.querySelector\("\.core-wrap"\)\?\.getBoundingClientRect\(\)/);
     assert.match(ambientScene, /const targetDiameter = Math\.min\(targetWidth, targetHeight\) \* 0\.82/);
     assert.match(ambientScene, /camera\.lookAt\(cameraX, cameraY, 0\)/);
-    assert.match(coreScript, /earthMesh\.rotation\.y \+= delta \* rotationSpeed/);
+    assert.match(ambientHologramScript, /earthMesh\.rotation\.y \+= delta \* rotationSpeed/);
     assert.doesNotMatch(ambientScene, /TorusGeometry|SphereGeometry\(2\.38|AdditiveBlending|orbitGroups|weatherField|networkField|systemField|globe\.position|globe\.scale/);
     assert.match(ambientScene, /scene\.visible = visible/);
-    assert.doesNotMatch(coreScript, /globe\.rotation\.[xy]\s*=/);
-    assert.doesNotMatch(coreScript, /globeShell|innerCore/);
-    assert.match(quantumCoreScript, /addEventListener\("wheel", handleWheel, \{ passive: false \}\)/);
-    assert.doesNotMatch(coreScript, /pointermove|setPointerCapture|const panBy/);
-    assert.doesNotMatch(coreScript, /group\.position\.[xy]\s*=/);
+    assert.doesNotMatch(ambientHologramScript, /globe\.rotation\.[xy]\s*=/);
+    assert.doesNotMatch(ambientHologramScript, /globeShell|innerCore/);
+    assert.match(reactorScript, /addEventListener\("wheel", handleWheel, \{ passive: false \}\)/);
+    assert.doesNotMatch(ambientHologramScript, /pointermove|setPointerCapture|const panBy/);
+    assert.doesNotMatch(ambientHologramScript, /group\.position\.[xy]\s*=/);
     assert.match(styles, /\.right-column \.hud-panel\s*\{[^}]*flex:\s*0 0 auto;/s);
     assert.match(styles, /@media \(max-width: 1000px\)[\s\S]*\.right-column\s*\{[^}]*max-height:\s*none;/s);
     assert.match(styles, /@media \(max-width: 560px\)[\s\S]*\.voice-stop-button\s*\{[^}]*font-size:\s*0;/s);
     assert.equal(appResponse.status, 200);
     assert.match(appResponse.headers.get("content-type"), /javascript/);
     const appScript = await appResponse.text();
+    assert.match(appScript, /import \{ createPrecisionReactor \} from "\.\/precision-reactor\.js"/);
+    assert.match(appScript, /createPrecisionReactor\(document\.querySelector\("#reactor-canvas"\)\)/);
+    assert.doesNotMatch(appScript, /createHolographicCore|quantum-core\.js|#core-canvas/);
     assert.match(appScript, /TASK_RETRY_BASE_MS = 10_000/);
     assert.match(appScript, /TASK_RETRY_MAX_MS = 60_000/);
-    assert.match(appScript, /nextEnvironment !== "navigation" && nextEnvironment !== "weather"/);
-    assert.match(appScript, /nextEnvironment === "navigation" \? 1 : nextEnvironment === "weather" \? 0\.86 : 0\.46/);
+    assert.match(appScript, /const showCore = nextEnvironment === "command"/);
+    assert.match(appScript, /const showGlobe = nextEnvironment === "navigation" \|\| nextEnvironment === "weather"/);
+    assert.match(appScript, /setAttribute\("aria-hidden", String\(!showCore\)\)/);
+    assert.match(appScript, /nextEnvironment === "navigation" \? 1 : 0\.86/);
+    assert.match(appScript, /"neural-processing-panel",\s*"recent-activity-panel",\s*"command-history-panel"/);
+    assert.match(appScript, /command:\s*\[[\s\S]*?"calendar-panel",\s*"reminders-panel",\s*"memory-panel",\s*"connectivity-panel"[\s\S]*?"command-history-panel"/);
+    assert.match(appScript, /weather:\s*\["weather-panel"\]/);
+    assert.match(appScript, /"active-systems-panel",\s*"performance-panel",\s*"automation-panel"/);
+    assert.match(appScript, /function renderReminderPanel\(reminders\)/);
+    assert.match(appScript, /pendingReminders\s*=\s*reminders[\s\S]*Date\.parse\(left\.dueAt\) - Date\.parse\(right\.dueAt\)/);
+    assert.match(appScript, /formatReminderDate\(reminder\.dueAt\)/);
+    assert.match(appScript, /sessionCommandHistory\.unshift\(command\)/);
+    assert.match(appScript, /item\.textContent = command/);
+    assert.match(appScript, /function updateSessionIndicators\(\)/);
+    assert.match(appScript, /listening:\s*"CAPTURA"[\s\S]*processing:\s*"ATIVO"[\s\S]*speaking:\s*"RESPOSTA"/);
+    assert.match(appScript, /navigator\.onLine/);
+    assert.match(appScript, /"#performance-overall"\)\.textContent = "NÃO DISPONÍVEL"/);
+    assert.match(appScript, /createInterfaceAtmosphere/);
+    assert.match(appScript, /interfaceAtmosphere\?\.setState\(state\)/);
+    assert.match(appScript, /interfaceAtmosphere\?\.setEnvironment\(currentEnvironment\)/);
     assert.match(appScript, /TENTAR NOVAMENTE/);
     assert.match(appScript, /\["f", "p"\]/);
     assert.match(appScript, /const fullscreenTarget = key === "p" \? app : coreWrap/);
@@ -255,7 +360,7 @@ test("serves the HUD assets and truthful status without secrets", async () => {
     assert.match(appScript, /enqueueSpeech\(result\.audioUrl\)/);
     assert.match(appScript, /CARREGANDO ÁUDIO FISH AUDIO/);
     assert.match(darkAmberStyles, /\.conversation-panel\s*\{[^}]*min-height:\s*100px;[^}]*max-height:\s*clamp\(110px, 18vh, 190px\);/s);
-    assert.match(coreResponse.headers.get("content-type"), /javascript/);
+    assert.match(ambientHologramResponse.headers.get("content-type"), /javascript/);
     assert.equal(threeResponse.status, 200);
     assert.match(threeResponse.headers.get("content-type"), /javascript/);
     assert.equal(logoResponse.status, 200);

@@ -1,0 +1,118 @@
+import * as THREE from "/vendor/three/build/three.module.js";
+
+export function createAmbientHologram(canvas) {
+  const renderer = new THREE.WebGLRenderer({
+    canvas,
+    alpha: true,
+    antialias: false,
+    powerPreference: "low-power",
+  });
+  renderer.setClearColor(0x000000, 0);
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.15));
+
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 40);
+  camera.position.set(0, 0, 9.5);
+  const earthRadius = 1.7;
+
+  const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  let needsRender = true;
+  const earthTexture = new THREE.TextureLoader().load(
+    "/assets/earth_texture.jpg",
+    () => {
+      needsRender = true;
+      if (reducedMotion && !document.hidden) renderer.render(scene, camera);
+    },
+    undefined,
+    (error) => console.error("Failed to load local Earth texture", error),
+  );
+  earthTexture.colorSpace = THREE.SRGBColorSpace;
+
+  const earthMesh = new THREE.Mesh(
+    new THREE.SphereGeometry(earthRadius, 64, 48),
+    new THREE.MeshStandardMaterial({
+      map: earthTexture,
+      color: 0xD99527,
+      roughness: 1,
+      metalness: 0,
+    }),
+  );
+  scene.add(earthMesh);
+  scene.add(new THREE.AmbientLight(0xD8CCB5, 0.72));
+  const sunlight = new THREE.DirectionalLight(0xF0AC38, 2.1);
+  sunlight.position.set(-4, 2.5, 6);
+  scene.add(sunlight);
+
+  const rotationSpeed = 0.035;
+  let lastFrameTime = 0;
+  const clock = new THREE.Clock();
+
+  const resize = () => {
+    const width = Math.max(window.innerWidth, 1);
+    const height = Math.max(window.innerHeight, 1);
+    renderer.setSize(width, height, false);
+    camera.aspect = width / height;
+    const verticalFov = THREE.MathUtils.degToRad(camera.fov);
+    const horizontalFov = 2 * Math.atan(Math.tan(verticalFov / 2) * camera.aspect);
+    const targetRect = document.querySelector(".core-wrap")?.getBoundingClientRect();
+    const targetWidth = targetRect?.width || width;
+    const targetHeight = targetRect?.height || height;
+    const targetDiameter = Math.min(targetWidth, targetHeight) * 0.82;
+    const distance = Math.max(
+      9.5,
+      (earthRadius * height) / (targetDiameter * Math.tan(verticalFov / 2)),
+      (earthRadius * width) / (targetDiameter * Math.tan(horizontalFov / 2)),
+    );
+    const centerX = targetRect ? targetRect.left + targetRect.width / 2 : width / 2;
+    const centerY = targetRect ? targetRect.top + targetRect.height / 2 : height / 2;
+    const unitsPerPixel = (2 * distance * Math.tan(verticalFov / 2)) / height;
+    const cameraX = -(centerX - width / 2) * unitsPerPixel;
+    const cameraY = (centerY - height / 2) * unitsPerPixel;
+    camera.position.set(cameraX, cameraY, distance);
+    camera.lookAt(cameraX, cameraY, 0);
+    camera.updateProjectionMatrix();
+    needsRender = true;
+    if (reducedMotion && !document.hidden) renderer.render(scene, camera);
+  };
+  window.addEventListener("resize", resize, { passive: true });
+  resize();
+
+  renderer.setAnimationLoop((time) => {
+    if (document.hidden || (reducedMotion && !needsRender)) return;
+    if (!reducedMotion && time - lastFrameTime < 33) return;
+    lastFrameTime = time;
+    const delta = Math.min(clock.getDelta(), 0.04);
+    earthMesh.rotation.y += delta * rotationSpeed;
+    renderer.render(scene, camera);
+    needsRender = false;
+  });
+
+  const handleVisibilityChange = () => {
+    needsRender = true;
+    if (!document.hidden && reducedMotion) renderer.render(scene, camera);
+  };
+  document.addEventListener("visibilitychange", handleVisibilityChange);
+
+  return {
+    setEnvironment() {
+      needsRender = true;
+      if (reducedMotion && !document.hidden) renderer.render(scene, camera);
+    },
+    setVisible(visible) {
+      scene.visible = visible;
+      needsRender = true;
+      if (reducedMotion && !document.hidden) renderer.render(scene, camera);
+    },
+    destroy() {
+      renderer.setAnimationLoop(null);
+      window.removeEventListener("resize", resize);
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+      scene.traverse((object) => {
+        object.geometry?.dispose();
+        if (Array.isArray(object.material)) object.material.forEach((material) => material.dispose());
+        else object.material?.dispose();
+      });
+      renderer.dispose();
+    },
+  };
+}

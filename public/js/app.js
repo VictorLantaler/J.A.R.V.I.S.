@@ -1,5 +1,7 @@
 import { gsap } from "/vendor/gsap/index.js";
-import { createAmbientHologram, createHolographicCore } from "./core.js";
+import { createAmbientHologram } from "./ambient-hologram.js";
+import { createInterfaceAtmosphere } from "./interface-atmosphere.js";
+import { createPrecisionReactor } from "./precision-reactor.js";
 
 const app = document.querySelector("#app");
 const feed = document.querySelector("#conversation-feed");
@@ -18,6 +20,7 @@ const notificationToggle = document.querySelector("#notifications-toggle");
 const notificationToggleCount = document.querySelector("#notification-toggle-count");
 const environmentTabs = document.querySelectorAll("[data-environment-target]");
 const environmentPanels = document.querySelectorAll(".side-column .hud-panel");
+const atmosphereCanvas = document.querySelector("#interface-atmosphere-canvas");
 const ambientCanvas = document.querySelector("#ambient-canvas");
 const taskCreateForm = document.querySelector("#task-create-form");
 const taskAction = document.querySelector("#task-action");
@@ -29,8 +32,9 @@ const presentationSpeakButton = document.querySelector("#presentation-speak");
 const startedAt = Date.now();
 const LISBON_TIME_ZONE = "Europe/Lisbon";
 
-let holographicCore;
+let precisionReactor;
 let ambientHologram;
+let interfaceAtmosphere;
 let currentState = "standby";
 let currentEnvironment = "command";
 let notificationsOpen = false;
@@ -52,6 +56,7 @@ let activeNativeSpeech = null;
 let speechStartTimer = null;
 let presentationBriefing = "";
 const speechQueue = [];
+const sessionCommandHistory = [];
 const taskActionLabels = {
   research_fetch: "PESQUISAR URL",
   system_status: "ESTADO DO SISTEMA",
@@ -71,10 +76,35 @@ let selectedCalendarDate = dateKey(currentLisbonDate);
 let displayedCalendarMonth = new Date(Date.UTC(currentLisbonDate.year, currentLisbonDate.month - 1, 1));
 
 const ENVIRONMENT_PANELS = {
-  command: ["clock-panel", "calendar-panel", "identity-panel"],
+  command: [
+    "clock-panel",
+    "calendar-panel",
+    "reminders-panel",
+    "memory-panel",
+    "connectivity-panel",
+    "identity-panel",
+    "neural-processing-panel",
+    "recent-activity-panel",
+    "command-history-panel",
+  ],
   weather: ["weather-panel"],
-  intelligence: ["intelligence-panel", "diagnostics-panel"],
-  system: ["system-monitor-panel", "task-manager-panel"],
+  intelligence: [
+    "intelligence-panel",
+    "diagnostics-panel",
+    "intelligent-memory-panel",
+    "learning-panel",
+    "contextual-analysis-panel",
+    "connectivity-panel",
+    "security-panel",
+  ],
+  system: [
+    "system-monitor-panel",
+    "memory-panel",
+    "task-manager-panel",
+    "active-systems-panel",
+    "performance-panel",
+    "automation-panel",
+  ],
   navigation: ["navigation-panel"],
 };
 
@@ -147,7 +177,54 @@ function setAssistantState(state, description = "") {
       speaking: "RESPONDENDO",
       error: "ATENÇÃO",
     }[state];
-  holographicCore?.setState(state);
+  precisionReactor?.setState(state);
+  interfaceAtmosphere?.setState(state);
+  const activeOperation = state === "processing" ? "01 EM EXECUÇÃO" : "00 EM EXECUÇÃO";
+  document.querySelector("#neural-state").textContent = state.toUpperCase();
+  document.querySelector("#neural-live-status").textContent = {
+    standby: "ESPERA",
+    listening: "CAPTURA",
+    processing: "ATIVO",
+    speaking: "RESPOSTA",
+    error: "ATENÇÃO",
+  }[state];
+  document.querySelector("#neural-operations").textContent = activeOperation;
+  document.querySelector("#recent-operation").textContent = state.toUpperCase();
+  document.querySelector("#recent-event").textContent = `ESTADO → ${state.toUpperCase()}`;
+  document.querySelector("#contextual-operation").textContent = state.toUpperCase();
+}
+
+function updateSessionIndicators() {
+  const count = String(messageCount).padStart(2, "0");
+  document.querySelector("#intelligent-memory-count").textContent = count;
+  document.querySelector("#intelligent-memory-state").textContent =
+    messageCount ? "ATIVA" : "VAZIA";
+  document.querySelector("#contextual-message-count").textContent = `${count} / VOLÁTIL`;
+  document.querySelector("#contextual-mode").textContent =
+    aiMode.selectedOptions[0]?.textContent.trim() || "N/D";
+}
+
+function renderCommandHistory() {
+  const list = document.querySelector("#command-history-list");
+  list.replaceChildren();
+  if (!sessionCommandHistory.length) {
+    const empty = document.createElement("li");
+    empty.className = "session-list-empty";
+    empty.textContent = "NENHUM COMANDO NESTA SESSÃO";
+    list.append(empty);
+    return;
+  }
+  sessionCommandHistory.forEach((command) => {
+    const item = document.createElement("li");
+    item.textContent = command;
+    list.append(item);
+  });
+}
+
+function recordSessionCommand(command) {
+  sessionCommandHistory.unshift(command);
+  sessionCommandHistory.length = Math.min(sessionCommandHistory.length, 4);
+  renderCommandHistory();
 }
 
 function renderEnvironmentPanels({ animate = true } = {}) {
@@ -199,6 +276,7 @@ function renderEnvironmentPanels({ animate = true } = {}) {
       onComplete: hidePanel,
     });
   });
+  interfaceAtmosphere?.refresh();
 }
 
 function transitionSceneCanvas(canvas, setVisible, visible, targetOpacity, { animate, reducedMotion }) {
@@ -229,11 +307,14 @@ function switchEnvironment(nextEnvironment, { animate = true } = {}) {
   currentEnvironment = nextEnvironment;
   ambientHologram?.setEnvironment(currentEnvironment);
   const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  if (holographicCore) {
+  const showCore = nextEnvironment === "command";
+  const showGlobe = nextEnvironment === "navigation" || nextEnvironment === "weather";
+  document.querySelector("#reactor-canvas")?.setAttribute("aria-hidden", String(!showCore));
+  if (precisionReactor) {
     transitionSceneCanvas(
-      document.querySelector("#core-canvas"),
-      (visible) => holographicCore.setVisible(visible),
-      nextEnvironment !== "navigation" && nextEnvironment !== "weather",
+      document.querySelector("#reactor-canvas"),
+      (visible) => precisionReactor.setVisible(visible),
+      showCore,
       1,
       { animate, reducedMotion },
     );
@@ -242,12 +323,13 @@ function switchEnvironment(nextEnvironment, { animate = true } = {}) {
     transitionSceneCanvas(
       ambientCanvas,
       (visible) => ambientHologram.setVisible(visible),
-      nextEnvironment !== "command",
-      nextEnvironment === "navigation" ? 1 : nextEnvironment === "weather" ? 0.86 : 0.46,
+      showGlobe,
+      nextEnvironment === "navigation" ? 1 : 0.86,
       { animate, reducedMotion },
     );
   }
   renderEnvironmentPanels({ animate });
+  interfaceAtmosphere?.setEnvironment(currentEnvironment);
 }
 
 function setNotificationsOpen(isOpen) {
@@ -259,6 +341,7 @@ function selectEnvironmentFromCommand(command) {
   const normalized = command.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
   const environmentIntents = [
     { environment: "weather", pattern: /\b(clima|tempo|meteorologia|previsao)\b/ },
+    { environment: "weather", pattern: /\b(lembrete|lembretes|agenda|calendario)\b/ },
     { environment: "intelligence", pattern: /\b(inteligencia|assistente|modelo|provedor|ia)\b/ },
     { environment: "system", pattern: /\b(sistema|cpu|memoria|tarefas|processos|diagnostico)\b/ },
     { environment: "navigation", pattern: /\b(navegacao|mapa|mapas|rota|localizacao)\b/ },
@@ -441,6 +524,7 @@ function addEntry(speaker, text, { isError = false } = {}) {
     messageCount += 1;
     document.querySelector("#message-count").textContent =
       `${String(messageCount).padStart(2, "0")} / VOLÁTIL`;
+    updateSessionIndicators();
   }
   return entry;
 }
@@ -528,6 +612,45 @@ function formatReminderDate(value) {
   }).format(new Date(value));
 }
 
+function renderReminderPanel(reminders) {
+  const list = document.querySelector("#reminder-list");
+  const status = document.querySelector("#reminders-status");
+  list.replaceChildren();
+  if (reminders === null) {
+    status.textContent = "NÃO DISPONÍVEL";
+    const unavailable = document.createElement("li");
+    unavailable.className = "session-list-empty";
+    unavailable.textContent = "SERVIÇO DE LEMBRETES INDISPONÍVEL";
+    list.append(unavailable);
+    return;
+  }
+  const upcoming = reminders;
+  status.textContent = `${String(upcoming.length).padStart(2, "0")} PENDENTE${upcoming.length === 1 ? "" : "S"}`;
+  if (!upcoming.length) {
+    const empty = document.createElement("li");
+    empty.className = "session-list-empty";
+    empty.textContent = "NENHUM LEMBRETE PENDENTE";
+    list.append(empty);
+    return;
+  }
+  upcoming.slice(0, 3).forEach((reminder) => {
+    const item = document.createElement("li");
+    const due = document.createElement("time");
+    due.dateTime = reminder.dueAt;
+    due.textContent = formatReminderDate(reminder.dueAt);
+    const text = document.createElement("span");
+    text.textContent = reminder.text;
+    item.append(due, text);
+    list.append(item);
+  });
+  if (upcoming.length > 3) {
+    const more = document.createElement("li");
+    more.className = "session-list-more";
+    more.textContent = `+${upcoming.length - 3} LEMBRETE(S)`;
+    list.append(more);
+  }
+}
+
 async function refreshReminders() {
   if (reminderRefreshInFlight) return null;
   reminderRefreshInFlight = true;
@@ -567,7 +690,10 @@ async function refreshReminders() {
         pushNotification("LEMBRETE", dueReminder.text);
       }
     }
-    const nextReminder = reminders.find((reminder) => !reminder.notifiedAt);
+    const pendingReminders = reminders
+      .filter((reminder) => !reminder.notifiedAt)
+      .sort((left, right) => Date.parse(left.dueAt) - Date.parse(right.dueAt));
+    const nextReminder = pendingReminders[0];
     const upcomingReminder = document.querySelector("#upcoming-reminder");
     upcomingReminder.textContent = nextReminder
       ? `${formatReminderDate(nextReminder.dueAt)} · ${nextReminder.text}`
@@ -575,8 +701,10 @@ async function refreshReminders() {
     upcomingReminder.title = nextReminder
       ? `${nextReminder.text} — ${formatReminderDate(nextReminder.dueAt)}`
       : "Nenhum lembrete pendente";
-    return reminders.filter((reminder) => !reminder.notifiedAt);
+    renderReminderPanel(pendingReminders);
+    return pendingReminders;
   } catch (error) {
+    renderReminderPanel(null);
     if (!reminderErrorReported) {
       pushNotification("LEMBRETES INDISPONÍVEIS", error.message, "error");
       reminderErrorReported = true;
@@ -714,6 +842,11 @@ async function refreshTaskDashboard({ force = false } = {}) {
     renderTaskHistory(Array.isArray(dashboard.history) ? dashboard.history : []);
     taskServiceStatus.textContent = "LIGADO";
     taskServiceStatus.classList.remove("task-service-error");
+    document.querySelector("#active-task-status").textContent = "ONLINE";
+    document.querySelector("#automation-service-status").textContent = "ONLINE";
+    document.querySelector("#automation-running").textContent = String(activeTasks.length);
+    document.querySelector("#automation-pending").textContent = String(stats.pending ?? 0);
+    document.querySelector("#automation-errors").textContent = String(stats.errors ?? 0);
     taskRetryCount = 0;
     taskRetryAt = 0;
     return { available: true, tasks: activeTasks };
@@ -726,6 +859,11 @@ async function refreshTaskDashboard({ force = false } = {}) {
     taskRetryAt = Date.now() + retryDelay;
     taskServiceStatus.textContent = "PYTHON OFFLINE";
     taskServiceStatus.classList.add("task-service-error");
+    document.querySelector("#active-task-status").textContent = "OFFLINE";
+    document.querySelector("#automation-service-status").textContent = "OFFLINE";
+    document.querySelector("#automation-running").textContent = "N/D";
+    document.querySelector("#automation-pending").textContent = "N/D";
+    document.querySelector("#automation-errors").textContent = "N/D";
     document.querySelector("#task-queue-count").textContent = "--";
     const empty = document.createElement("p");
     empty.className = "task-empty task-service-error";
@@ -995,15 +1133,24 @@ async function loadSystemStatus() {
     document.querySelector("#ai-provider").textContent =
       (status.ai.provider || "Gemini").toUpperCase();
     document.querySelector("#ai-model").textContent = status.ai.model.toUpperCase();
+    document.querySelector("#neural-model").textContent = status.ai.model
+      ? status.ai.model.toUpperCase()
+      : "NÃO CONFIGURADO";
     const aiStatus = document.querySelector("#ai-status");
     aiStatus.textContent = status.ai.configured ? "CONFIGURADO" : "OFFLINE";
     aiStatus.className = `module-status ${status.ai.configured ? "ready" : "unavailable"}`;
     document.querySelector("#ai-orb").classList.toggle("configured", status.ai.configured);
+    document.querySelector("#active-ai-status").textContent = status.ai.configured
+      ? "CONFIGURADO"
+      : "NÃO CONFIGURADO";
 
     document.querySelector("#voice-model").textContent = status.voice.model.toUpperCase();
     const voiceStatus = document.querySelector("#voice-status");
     voiceStatus.textContent = status.voice.configured ? "CONFIGURADO" : "OFFLINE";
     voiceStatus.className = `module-status ${status.voice.configured ? "ready" : "unavailable"}`;
+    document.querySelector("#active-voice-status").textContent = status.voice.configured
+      ? "CONFIGURADO"
+      : "NÃO CONFIGURADO";
     document.querySelector("#voice-orb").classList.toggle("configured", status.voice.configured);
     setVoiceStatus(status.voice.configured ? "FISH AUDIO CONFIGURADO" : "FISH AUDIO NÃO CONFIGURADO", status.voice.configured ? "" : "unavailable");
     document.querySelector("#provider-note").textContent = status.ai.configured
@@ -1018,6 +1165,7 @@ async function loadSystemStatus() {
       setDiagnostic("network-diagnostic", "warn", "SEM CREDENCIAIS");
       pushNotification("GEMINI NÃO CONFIGURADO", "Configure a API no arquivo .env.", "error");
     }
+    document.querySelector("#connectivity-server").textContent = "ONLINE";
   } catch (error) {
     setServerStatus("SERVIDOR INDISPONÍVEL", "error");
     setDiagnostic("network-diagnostic", "error", "SEM CONEXÃO");
@@ -1032,12 +1180,22 @@ async function loadSystemStatus() {
     document.querySelector("#voice-model").textContent = "FISH AUDIO";
     document.querySelector("#voice-status").textContent = "SEM RESPOSTA";
     document.querySelector("#voice-status").className = "module-status unavailable";
+    document.querySelector("#neural-model").textContent = "NÃO DISPONÍVEL";
+    document.querySelector("#active-ai-status").textContent = "OFFLINE";
+    document.querySelector("#active-voice-status").textContent = "OFFLINE";
+    document.querySelector("#connectivity-server").textContent = "OFFLINE";
     setVoiceStatus("FISH AUDIO SEM CONEXÃO", "unavailable");
     showToast(error.message);
   }
 }
 
 const systemActivitySamples = [];
+
+function updateBrowserNetworkStatus() {
+  const networkStatus = navigator.onLine ? "ONLINE" : "OFFLINE";
+  document.querySelector("#connectivity-network").textContent = networkStatus;
+  setSystemNetworkStatus(networkStatus);
+}
 
 function setSystemNetworkStatus(status) {
   const network = document.querySelector("#system-network");
@@ -1107,13 +1265,38 @@ async function updateSystemMonitor() {
     document.querySelector("#system-memory").textContent =
       memoryIsValid ? `${memoryUsed.toFixed(1)} / ${memoryTotal.toFixed(1)} GB` : "N/D";
     document.querySelector("#system-latency").textContent = `${latency} ms`;
-    setSystemNetworkStatus(metrics.network === "online" ? "ONLINE" : "N/D");
+    document.querySelector("#memory-used").textContent =
+      memoryIsValid ? `${memoryUsed.toFixed(1)} GB` : "N/D";
+    document.querySelector("#memory-available").textContent =
+      memoryIsValid ? `${(memoryTotal - memoryUsed).toFixed(1)} GB` : "N/D";
+    document.querySelector("#connectivity-latency").textContent = `${latency} ms`;
+    document.querySelector("#performance-cpu").textContent =
+      cpuPercent === null ? "N/D" : `${cpuPercent.toFixed(1)}%`;
+    document.querySelector("#performance-memory").textContent =
+      memoryIsValid ? `${memoryUsed.toFixed(1)} / ${memoryTotal.toFixed(1)} GB` : "N/D";
+    document.querySelector("#performance-overall").textContent = "NÃO DISPONÍVEL";
+    document.querySelector("#performance-status").textContent =
+      cpuPercent !== null && memoryIsValid
+        ? "AO VIVO"
+        : cpuPercent === null && !memoryIsValid
+          ? "N/D"
+          : "PARCIAL";
+    document.querySelector("#storage-status").textContent = "NÃO DISPONÍVEL";
+    updateBrowserNetworkStatus();
     renderSystemActivity(cpuPercent);
   } catch {
     document.querySelector("#system-cpu").textContent = "N/D";
     document.querySelector("#system-memory").textContent = "N/D";
     document.querySelector("#system-latency").textContent = "N/D";
-    setSystemNetworkStatus("OFFLINE");
+    document.querySelector("#memory-used").textContent = "N/D";
+    document.querySelector("#memory-available").textContent = "N/D";
+    document.querySelector("#connectivity-latency").textContent = "N/D";
+    document.querySelector("#performance-cpu").textContent = "N/D";
+    document.querySelector("#performance-memory").textContent = "N/D";
+    document.querySelector("#performance-overall").textContent = "NÃO DISPONÍVEL";
+    document.querySelector("#performance-status").textContent = "N/D";
+    document.querySelector("#storage-status").textContent = "NÃO DISPONÍVEL";
+    updateBrowserNetworkStatus();
     renderSystemActivity(null);
   }
 }
@@ -1121,6 +1304,9 @@ async function updateSystemMonitor() {
 async function submitCommand(message) {
   const userMessage = message.trim();
   if (!userMessage || sendButton.disabled) return;
+  document.querySelector("#recent-command").textContent = userMessage;
+  document.querySelector("#recent-event").textContent = "COMANDO RECEBIDO";
+  recordSessionCommand(userMessage);
   selectEnvironmentFromCommand(userMessage);
   addEntry("VOCÊ", userMessage);
   commandInput.value = "";
@@ -1452,13 +1638,21 @@ function initializeBootSequence() {
   }, reducedMotion ? 30 : 1700);
 }
 
-function initializeCore() {
+function initializePrecisionReactor() {
   let coreStarted = false;
   try {
-    holographicCore = createHolographicCore(document.querySelector("#core-canvas"));
+    interfaceAtmosphere = createInterfaceAtmosphere(atmosphereCanvas);
+    interfaceAtmosphere.setState(currentState);
+  } catch (error) {
+    atmosphereCanvas.hidden = true;
+    console.error("Não foi possível iniciar a atmosfera da interface.", error);
+    showToast(`Atmosfera tecnológica indisponível: ${error.message}`);
+  }
+  try {
+    precisionReactor = createPrecisionReactor(document.querySelector("#reactor-canvas"));
     coreStarted = true;
   } catch (error) {
-    document.querySelector("#core-canvas").hidden = true;
+    document.querySelector("#reactor-canvas").hidden = true;
     document.querySelector(".core-center-name").textContent = "CORE OFFLINE";
     setAssistantState("error", "Renderização 3D indisponível neste navegador");
     showToast(`Three.js não conseguiu iniciar: ${error.message}`);
@@ -1492,6 +1686,9 @@ microphoneButton.addEventListener("click", () => {
 });
 
 document.querySelector("#weather-request").addEventListener("click", () => void requestWeather());
+window.addEventListener("online", updateBrowserNetworkStatus);
+window.addEventListener("offline", updateBrowserNetworkStatus);
+aiMode.addEventListener("change", updateSessionIndicators);
 environmentTabs.forEach((tab) => {
   tab.addEventListener("click", () => switchEnvironment(tab.dataset.environmentTarget));
 });
@@ -1573,17 +1770,25 @@ document.querySelector("#clear-conversation").addEventListener("click", async ()
     feed.append(empty);
     messageCount = 0;
     document.querySelector("#message-count").textContent = "00 / VOLÁTIL";
+    document.querySelector("#recent-command").textContent = "NENHUM";
+    document.querySelector("#recent-event").textContent = "CONTEXTO LIMPO";
+    sessionCommandHistory.length = 0;
+    renderCommandHistory();
+    updateSessionIndicators();
     pushNotification("CONTEXTO LIMPO", "Histórico apagado da memória da sessão.");
   } catch (error) {
     showToast(error.message);
   }
 });
 
-initializeCore();
+initializePrecisionReactor();
 initializeTelemetry();
 initializeSpeechRecognition();
 renderCalendar();
+updateSessionIndicators();
+renderCommandHistory();
 updateClock();
+updateBrowserNetworkStatus();
 window.setInterval(updateClock, 1000);
 window.setInterval(() => {
   if (weatherCoordinates && !document.hidden) {
@@ -1595,6 +1800,7 @@ initializeBootSequence();
 void loadSystemStatus();
 void updateSystemMonitor();
 void preparePresentationBriefing();
+void refreshReminders();
 window.setInterval(() => {
   void refreshTaskDashboard();
 }, 4000);

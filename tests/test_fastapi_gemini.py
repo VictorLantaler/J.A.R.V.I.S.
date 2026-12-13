@@ -23,6 +23,18 @@ class FastApiAppTests(unittest.TestCase):
     def setUpClass(cls) -> None:
         cls.client = TestClient(app)
 
+    def test_root_redirects_to_api_docs(self) -> None:
+        response = self.client.get("/", follow_redirects=False)
+
+        self.assertEqual(response.status_code, 307)
+        self.assertEqual(response.headers["location"], "/docs")
+
+    def test_favicon_request_returns_no_content(self) -> None:
+        response = self.client.get("/favicon.ico")
+
+        self.assertEqual(response.status_code, 204)
+        self.assertEqual(response.content, b"")
+
     def test_health_endpoint_is_available(self) -> None:
         response = self.client.get("/api/health")
 
