@@ -322,7 +322,10 @@
                 <section class="intel-assistant" aria-labelledby="intel-assistant-title">
                   <div class="intel-panel-heading">
                     <div><span class="intel-eyebrow">ASSISTENTE CONTEXTUAL LOCAL</span><h3 id="intel-assistant-title">F.R.I.D.A.Y.</h3></div>
-                    <span class="intel-assistant-live"><i aria-hidden="true"></i> CONTEXTO</span>
+                    <div class="intel-assistant-tools">
+                      <button class="intel-voice-toggle" id="intel-voice-toggle" type="button" aria-label="Desativar voz da F.R.I.D.A.Y." aria-pressed="true" title="Síntese de voz local do navegador">VOZ ATIVA</button>
+                      <span class="intel-assistant-live"><i aria-hidden="true"></i> CONTEXTO</span>
+                    </div>
                   </div>
                   <div class="intel-assistant-messages" id="intel-assistant-messages" aria-live="polite" aria-relevant="additions"></div>
                   <form class="intel-assistant-form" id="intel-assistant-form">
@@ -330,7 +333,7 @@
                     <input class="intel-input" id="intel-assistant-input" name="question" maxlength="400" autocomplete="off" placeholder="PERGUNTE SOBRE O MODELO..." />
                     <button type="submit" aria-label="Enviar pergunta à F.R.I.D.A.Y.">ENVIAR</button>
                   </form>
-                  <p class="intel-assistant-disclaimer">Respostas limitadas aos dados disponíveis nesta ficha. Sem análise externa.</p>
+                  <p class="intel-assistant-disclaimer">Respostas limitadas a esta ficha. Usa Fish Audio próprio quando configurado; sem credenciais, usa voz local.</p>
                 </section>
               </aside>
             </div>

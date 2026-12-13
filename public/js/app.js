@@ -58,6 +58,7 @@ let reminderErrorReported = false;
 let activeAudio = null;
 let activeSpeechItem = null;
 let activeNativeSpeech = null;
+let activeNativeSpeechItem = null;
 let speechStartTimer = null;
 let presentationBriefing = "";
 const speechQueue = [];
@@ -982,14 +983,18 @@ function playNextSpeech() {
   while (speechQueue.length) {
     item = speechQueue[0];
     if (!item.ready && !item.error && item.url) {
-      setVoiceStatus("CARREGANDO ÁUDIO FISH AUDIO", "generating");
+      if (item.owner !== "friday") setVoiceStatus("CARREGANDO ÁUDIO FISH AUDIO", "generating");
       return;
     }
     speechQueue.shift();
     if (item.error) {
       hadError = true;
       releaseSpeechItem(item);
-      setVoiceStatus("FALHA AO OBTER ÁUDIO", "unavailable");
+      if (item.owner === "friday") {
+        item.onError?.(new Error("Não foi possível descarregar o áudio da F.R.I.D.A.Y."));
+      } else {
+        setVoiceStatus("FALHA AO OBTER ÁUDIO", "unavailable");
+      }
       item = null;
       continue;
     }
@@ -1004,26 +1009,39 @@ function playNextSpeech() {
   }
   if (item.nativeText) {
     const utterance = new SpeechSynthesisUtterance(item.nativeText);
-    utterance.lang = "pt-BR";
+    utterance.lang = item.lang || "pt-BR";
+    utterance.rate = item.rate ?? 1;
+    utterance.pitch = item.pitch ?? 1;
+    utterance.volume = item.volume ?? 1;
+    if (item.voice) utterance.voice = item.voice;
     activeNativeSpeech = utterance;
-    voiceStopButton.disabled = false;
-    setVoiceStatus("REPRODUZINDO RESPOSTA LOCAL", "speaking");
+    activeNativeSpeechItem = item;
+    if (item.owner !== "friday") {
+      voiceStopButton.disabled = false;
+      setVoiceStatus("REPRODUZINDO RESPOSTA LOCAL", "speaking");
+    }
     const finish = () => {
       if (activeNativeSpeech !== utterance) return;
       window.clearTimeout(speechStartTimer);
       activeNativeSpeech = null;
+      activeNativeSpeechItem = null;
       if (speechQueue.length) playNextSpeech();
-      else {
+      else if (item.owner !== "friday") {
         voiceStopButton.disabled = true;
         setVoiceStatus("VOZ DO NAVEGADOR PRONTA");
         if (currentState === "speaking") setAssistantState("standby");
         if (currentState !== "processing" && currentState !== "listening") setTelemetryActive(false);
       }
     };
-    utterance.onstart = () => setAssistantState("speaking", "Resposta falada localmente");
+    utterance.onstart = () => {
+      window.clearTimeout(speechStartTimer);
+      if (item.owner !== "friday") setAssistantState("speaking", "Resposta falada localmente");
+    };
     utterance.onend = finish;
     utterance.onerror = finish;
-    speechStartTimer = window.setTimeout(() => finish(), 6000);
+    speechStartTimer = window.setTimeout(() => {
+      if (activeNativeSpeech === utterance && !window.speechSynthesis.speaking) finish();
+    }, 6000);
     try {
       window.speechSynthesis.speak(utterance);
     } catch {
@@ -1038,12 +1056,16 @@ function playNextSpeech() {
   player.src = objectUrl;
   activeAudio = player;
   activeSpeechItem = item;
-  setVoiceStatus(speechQueue.length ? `REPRODUZINDO · +${speechQueue.length} NA FILA` : "REPRODUZINDO RESPOSTA", "speaking");
-  voiceStopButton.disabled = false;
-  player.addEventListener("play", () => setAssistantState("speaking"));
+  if (item.owner !== "friday") {
+    setVoiceStatus(speechQueue.length ? `REPRODUZINDO · +${speechQueue.length} NA FILA` : "REPRODUZINDO RESPOSTA", "speaking");
+    voiceStopButton.disabled = false;
+  }
+  player.addEventListener("play", () => {
+    if (item.owner !== "friday") setAssistantState("speaking");
+  });
   player.addEventListener("pause", () => {
     if (player !== activeAudio || player.ended) return;
-    setVoiceStatus("ÁUDIO PAUSADO");
+    if (item.owner !== "friday") setVoiceStatus("ÁUDIO PAUSADO");
   });
   player.addEventListener("ended", () => {
     player.remove();
@@ -1051,7 +1073,7 @@ function playNextSpeech() {
     activeAudio = null;
     activeSpeechItem = null;
     if (speechQueue.length) playNextSpeech();
-    else {
+    else if (item.owner !== "friday") {
       voiceStopButton.disabled = true;
       setVoiceStatus("FISH AUDIO PRONTO");
       if (currentState === "speaking") setAssistantState("standby");
@@ -1062,8 +1084,12 @@ function playNextSpeech() {
     releaseSpeechItem(item);
     activeAudio = null;
     activeSpeechItem = null;
-    setVoiceStatus("ERRO AO REPRODUZIR", "unavailable");
-    showToast("Não foi possível reproduzir o áudio Fish Audio.");
+    if (item.owner === "friday") {
+      item.onError?.(new Error("Não foi possível reproduzir o áudio da F.R.I.D.A.Y."));
+    } else {
+      setVoiceStatus("ERRO AO REPRODUZIR", "unavailable");
+      showToast("Não foi possível reproduzir o áudio Fish Audio.");
+    }
   });
   void player.play().catch(() => {
     if (player !== activeAudio) return;
@@ -1071,22 +1097,30 @@ function playNextSpeech() {
     releaseSpeechItem(item);
     activeAudio = null;
     activeSpeechItem = null;
-    setVoiceStatus("REPRODUÇÃO BLOQUEADA", "unavailable");
+    if (item.owner === "friday") {
+      item.onError?.(new Error("O navegador bloqueou a reprodução da voz da F.R.I.D.A.Y."));
+    } else {
+      setVoiceStatus("REPRODUÇÃO BLOQUEADA", "unavailable");
+    }
   });
 }
 
-function enqueueSpeech(url) {
+function enqueueSpeech(url, owner = "jarvis", onError = null) {
   const item = {
     url,
     objectUrl: null,
     ready: false,
     error: null,
     cancelled: false,
+    owner,
+    onError,
     controller: new AbortController(),
   };
   speechQueue.push(item);
-  voiceStopButton.disabled = false;
-  setVoiceStatus("CARREGANDO ÁUDIO FISH AUDIO", "generating");
+  if (owner !== "friday") {
+    voiceStopButton.disabled = false;
+    setVoiceStatus("CARREGANDO ÁUDIO FISH AUDIO", "generating");
+  }
   void fetch(url, { cache: "no-store", signal: item.controller.signal })
     .then((response) => {
       if (!response.ok) throw new Error(`O servidor respondeu HTTP ${response.status}.`);
@@ -1105,12 +1139,48 @@ function enqueueSpeech(url) {
     });
 }
 
-function enqueueLocalSpeech(text) {
+function enqueueLocalSpeech(text, options = {}) {
   if (!("speechSynthesis" in window) || typeof SpeechSynthesisUtterance !== "function") return false;
-  speechQueue.push({ nativeText: text, ready: true, error: null, cancelled: false });
-  voiceStopButton.disabled = false;
+  speechQueue.push({
+    nativeText: text,
+    ready: true,
+    error: null,
+    cancelled: false,
+    owner: options.owner || "jarvis",
+    lang: options.lang,
+    rate: options.rate,
+    pitch: options.pitch,
+    volume: options.volume,
+    voice: options.voice,
+  });
+  if (options.owner !== "friday") voiceStopButton.disabled = false;
   if (!activeAudio && !activeNativeSpeech) playNextSpeech();
   return true;
+}
+
+function cancelSpeechOwner(owner) {
+  for (let index = speechQueue.length - 1; index >= 0; index -= 1) {
+    if (speechQueue[index].owner !== owner) continue;
+    releaseSpeechItem(speechQueue.splice(index, 1)[0]);
+  }
+  if (activeNativeSpeechItem?.owner === owner && activeNativeSpeech) {
+    activeNativeSpeech.onend = null;
+    activeNativeSpeech.onerror = null;
+    activeNativeSpeech = null;
+    activeNativeSpeechItem = null;
+    window.clearTimeout(speechStartTimer);
+    window.speechSynthesis.cancel();
+  }
+  if (activeSpeechItem?.owner === owner && activeAudio) {
+    const player = activeAudio;
+    const item = activeSpeechItem;
+    activeAudio = null;
+    activeSpeechItem = null;
+    player.pause();
+    player.remove();
+    releaseSpeechItem(item);
+  }
+  if (!activeAudio && !activeNativeSpeech && speechQueue.length) playNextSpeech();
 }
 
 function stopSpeech() {
@@ -1119,6 +1189,8 @@ function stopSpeech() {
     activeNativeSpeech.onend = null;
     activeNativeSpeech.onerror = null;
     activeNativeSpeech = null;
+    activeNativeSpeechItem = null;
+    window.clearTimeout(speechStartTimer);
     window.speechSynthesis.cancel();
   }
   if (activeAudio) {
@@ -1132,6 +1204,21 @@ function stopSpeech() {
   setVoiceStatus("ÁUDIO PARADO");
   if (currentState === "speaking") setAssistantState("standby");
 }
+
+window.jarvisSpeechCoordinator = Object.freeze({
+  enqueueFriday(text, options) {
+    return enqueueLocalSpeech(text, { ...options, owner: "friday" });
+  },
+  enqueueFridayAudio(url, onError) {
+    enqueueSpeech(url, "friday", onError);
+  },
+  reportFridayError(message) {
+    showToast(message);
+  },
+  cancelFriday() {
+    cancelSpeechOwner("friday");
+  },
+});
 
 function addThinkingIndicator() {
   const entry = document.createElement("div");

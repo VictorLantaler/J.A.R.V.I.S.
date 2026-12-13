@@ -7688,6 +7688,38 @@ body,
   margin-bottom: 5px;
 }
 
+.intel-assistant-tools {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 7px;
+}
+
+.intel-voice-toggle {
+  border: 1px solid rgba(59, 217, 255, .24);
+  border-radius: 2px;
+  padding: 3px 5px;
+  background: rgba(3, 12, 18, .64);
+  color: var(--intel-muted);
+  cursor: pointer;
+  font-family: var(--mono);
+  font-size: 5px;
+  letter-spacing: .06em;
+  white-space: nowrap;
+}
+
+.intel-voice-toggle[aria-pressed="true"] {
+  border-color: rgba(59, 217, 255, .44);
+  background: rgba(7, 138, 200, .14);
+  color: var(--intel-pale);
+  box-shadow: inset 0 0 8px rgba(59, 217, 255, .08);
+}
+
+.intel-voice-toggle:disabled {
+  cursor: not-allowed;
+  opacity: .55;
+}
+
 .intel-assistant-live {
   font-size: 6px;
 }

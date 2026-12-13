@@ -80,6 +80,9 @@ export function getSettings(env = process.env) {
     fishKey: env.FISH_AUDIO_API_KEY?.trim() ?? "",
     voiceId: env.FISH_AUDIO_VOICE_ID?.trim() ?? "",
     fishModel: env.FISH_AUDIO_MODEL?.trim() || "s3-pro-free",
+    fridayFishKey: env.FRIDAY_FISH_AUDIO_API_KEY?.trim() ?? "",
+    fridayVoiceId: env.FRIDAY_FISH_AUDIO_VOICE_ID?.trim() ?? "",
+    fridayFishModel: env.FRIDAY_FISH_AUDIO_MODEL?.trim() || "s3-pro-free",
   };
 }
 
@@ -189,7 +192,7 @@ async function askGemini(prompt, history, settings) {
   return answer;
 }
 
-async function synthesizeSpeech(text, settings) {
+async function synthesizeSpeech(text, settings, audioRoute = "/api/audio") {
   if (!settings.fishKey || !settings.voiceId) {
     throw new ProviderError("Fish Audio não está configurado. Confira as credenciais no .env.", 503);
   }
@@ -212,13 +215,14 @@ async function synthesizeSpeech(text, settings) {
   while (audioCache.size > MAX_AUDIO_CACHE) {
     audioCache.delete(audioCache.keys().next().value);
   }
-  return `/api/audio/${audioId}`;
+  return `${audioRoute}/${audioId}`;
 }
 
 export function createApp({
   env = process.env,
   gemini = askGemini,
   speech = synthesizeSpeech,
+  fridaySpeech = (text, settings) => synthesizeSpeech(text, settings, "/api/friday/audio"),
   fetcher = fetch,
   reminderStorePath = path.join(ROOT, "data", "reminders.json"),
   clock = () => new Date(),
@@ -429,6 +433,55 @@ export function createApp({
       },
       connection: "server",
     });
+  });
+
+  app.route("/api/friday/voice")
+    .get((_request, response) => {
+      const settings = getSettings(env);
+      response.json({
+        configured: Boolean(settings.fridayFishKey && settings.fridayVoiceId),
+      });
+    })
+    .post(async (request, response, next) => {
+      try {
+        const { text } = request.body ?? {};
+        if (typeof text !== "string" || !text.trim()) {
+          response.status(400).json({ error: "A resposta da F.R.I.D.A.Y. está vazia." });
+          return;
+        }
+        if (text.length > MAX_MESSAGE_LENGTH) {
+          response.status(413).json({ error: "A resposta de voz deve ter até 4000 caracteres." });
+          return;
+        }
+        const settings = getSettings(env);
+        if (!settings.fridayFishKey || !settings.fridayVoiceId) {
+          response.status(503).json({
+            error: "Fish Audio da F.R.I.D.A.Y. não está configurado.",
+          });
+          return;
+        }
+        const audioUrl = await fridaySpeech(text.trim(), {
+          fishKey: settings.fridayFishKey,
+          voiceId: settings.fridayVoiceId,
+          fishModel: settings.fridayFishModel,
+        });
+        response.json({ audioUrl });
+      } catch (error) {
+        next(error);
+      }
+    });
+
+  app.get("/api/friday/audio/:id", (request, response) => {
+    if (!/^[\da-f-]{36}$/i.test(request.params.id)) {
+      response.status(404).json({ error: "Áudio não encontrado." });
+      return;
+    }
+    const audio = audioCache.get(request.params.id);
+    if (!audio) {
+      response.status(404).json({ error: "Este áudio expirou; gere uma nova resposta." });
+      return;
+    }
+    response.type("audio/mpeg").send(audio);
   });
 
   app.get("/api/audio/:id", async (request, response, next) => {

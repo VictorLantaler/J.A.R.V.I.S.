@@ -504,6 +504,7 @@ export function createIntelligenceLab(root) {
     filterButtons: [...root.querySelectorAll("[data-library-filter]")],
     actionButtons: [...root.querySelectorAll("[data-intel-action]")],
     assistantMessages: element("#intel-assistant-messages"),
+    voiceToggle: element("#intel-voice-toggle"),
     assistantForm: element("#intel-assistant-form"),
     assistantInput: element("#intel-assistant-input"),
     importInput: element("#intelligence-model-import"),
@@ -519,6 +520,11 @@ export function createIntelligenceLab(root) {
   let modelParts = new Map();
   let selectedComponent = null;
   let active = false;
+  let fridayVoiceEnabled = "speechSynthesis" in window
+    && typeof SpeechSynthesisUtterance === "function"
+    && Boolean(window.jarvisSpeechCoordinator?.enqueueFriday)
+    && Boolean(window.jarvisSpeechCoordinator?.enqueueFridayAudio);
+  let fridayVoiceRequest = null;
   let animationFrame = 0;
   let lastFrameTime = 0;
   let autoRotate = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -658,6 +664,93 @@ export function createIntelligenceLab(root) {
       ui.assistantMessages.firstElementChild.remove();
     }
     ui.assistantMessages.scrollTop = ui.assistantMessages.scrollHeight;
+    if (speaker === "F.R.I.D.A.Y.") speakFriday(message);
+  }
+
+  function getFridayVoice() {
+    const voices = window.speechSynthesis.getVoices();
+    const feminineVoicePattern = /female|femin|francisca|joana|maria|lucia|luciana|ana|ines|catarina|raquel/i;
+    return voices
+      .filter((voice) => voice.lang.toLowerCase().startsWith("pt"))
+      .sort((left, right) => {
+        const score = (voice) =>
+          (voice.lang.toLowerCase() === "pt-pt" ? 4 : 2)
+          + (feminineVoicePattern.test(voice.name) ? 3 : 0)
+          + (voice.default ? 1 : 0);
+        return score(right) - score(left);
+      })[0];
+  }
+
+  async function speakFriday(message) {
+    if (!active || !fridayVoiceEnabled) return;
+    window.jarvisSpeechCoordinator.cancelFriday();
+    fridayVoiceRequest?.abort();
+    const request = new AbortController();
+    fridayVoiceRequest = request;
+    try {
+      const statusResponse = await fetch("/api/friday/voice", {
+        cache: "no-store",
+        signal: request.signal,
+      });
+      const status = await statusResponse.json();
+      if (!statusResponse.ok) throw new Error(status.error || "Não foi possível verificar a voz da F.R.I.D.A.Y.");
+      if (!active || !fridayVoiceEnabled) return;
+      if (!status.configured) {
+        window.jarvisSpeechCoordinator.enqueueFriday(message, {
+          lang: "pt-PT",
+          rate: 0.96,
+          pitch: 1.04,
+          volume: 0.9,
+          voice: getFridayVoice(),
+        });
+        return;
+      }
+
+      const response = await fetch("/api/friday/voice", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text: message }),
+        signal: request.signal,
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "Não foi possível gerar a voz da F.R.I.D.A.Y.");
+      if (!active || !fridayVoiceEnabled) return;
+      if (typeof result.audioUrl !== "string") {
+        throw new Error("O servidor não devolveu o áudio da F.R.I.D.A.Y.");
+      }
+      window.jarvisSpeechCoordinator.enqueueFridayAudio(
+        result.audioUrl,
+        (error) => window.jarvisSpeechCoordinator.reportFridayError(error.message),
+      );
+    } catch (error) {
+      if (error.name !== "AbortError") {
+        window.jarvisSpeechCoordinator.reportFridayError(error.message);
+      }
+    } finally {
+      if (fridayVoiceRequest === request) fridayVoiceRequest = null;
+    }
+  }
+
+  function stopFridayVoice() {
+    fridayVoiceRequest?.abort();
+    fridayVoiceRequest = null;
+    window.jarvisSpeechCoordinator.cancelFriday();
+  }
+
+  function updateVoiceToggle() {
+    ui.voiceToggle.textContent = fridayVoiceEnabled ? "VOZ ATIVA" : "VOZ DESATIVADA";
+    ui.voiceToggle.setAttribute("aria-pressed", String(fridayVoiceEnabled));
+    ui.voiceToggle.setAttribute(
+      "aria-label",
+      fridayVoiceEnabled ? "Desativar voz da F.R.I.D.A.Y." : "Ativar voz da F.R.I.D.A.Y.",
+    );
+    ui.voiceToggle.disabled = !("speechSynthesis" in window)
+      || typeof SpeechSynthesisUtterance !== "function"
+      || !window.jarvisSpeechCoordinator?.enqueueFriday
+      || !window.jarvisSpeechCoordinator?.enqueueFridayAudio;
+    ui.voiceToggle.title = ui.voiceToggle.disabled
+      ? "Síntese de voz coordenada indisponível neste navegador"
+      : "Fish Audio própria quando configurada; caso contrário, voz local.";
   }
 
   function updateSelectedModel(model, { recordRecent = true, announce = true } = {}) {
@@ -900,6 +993,13 @@ export function createIntelligenceLab(root) {
     ui.assistantInput.value = "";
   });
 
+  updateVoiceToggle();
+  ui.voiceToggle.addEventListener("click", () => {
+    fridayVoiceEnabled = !fridayVoiceEnabled;
+    if (!fridayVoiceEnabled) stopFridayVoice();
+    updateVoiceToggle();
+  });
+
   ui.search.addEventListener("input", () => {
     searchTerm = ui.search.value;
     renderLibrary();
@@ -1072,6 +1172,7 @@ export function createIntelligenceLab(root) {
         startRendering();
       } else {
         stopRendering();
+        stopFridayVoice();
       }
     },
   };

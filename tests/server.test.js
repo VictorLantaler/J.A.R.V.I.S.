@@ -142,7 +142,6 @@ test("serves the HUD assets and truthful status without secrets", async () => {
     assert.doesNotMatch(page, /m12\.2 12\.2/);
     assert.match(page, /reactor-mark brand-symbol/);
     assert.match(page, /voice-stop-button/);
-    assert.doesNotMatch(page, /voice-toggle|FALAR RESPOSTAS/);
     assert.doesNotMatch(page, /98\.7|36\.8°C/);
     assert.equal(styleResponse.status, 200);
     assert.equal(atmosphereResponse.status, 200);
@@ -442,6 +441,8 @@ test("serves the isolated F.R.I.D.A.Y. 3D intelligence lab", async () => {
     assert.match(page, /id="intel-model-search"/);
     assert.match(page, /id="intel-category-filter"/);
     assert.match(page, /id="intel-assistant-form"/);
+    assert.match(page, /id="intel-voice-toggle"[^>]*aria-pressed="true"/);
+    assert.match(page, /Fish Audio próprio quando configurado; sem credenciais, usa voz local/);
     assert.match(page, /id="intelligence-model-import" type="file" accept="\.glb,model\/gltf-binary" hidden/);
     assert.match(appScript, /import \{ createIntelligenceLab \} from "\.\/intelligence-lab\.js"/);
     assert.match(appScript, /intelligenceLab\?\.setActive\(nextEnvironment === "intelligence"\)/);
@@ -455,6 +456,18 @@ test("serves the isolated F.R.I.D.A.Y. 3D intelligence lab", async () => {
     assert.match(labScript, /loader\.parse\(arrayBuffer, "", resolve, reject\)/);
     assert.match(labScript, /40 \* 1024 \* 1024/);
     assert.match(labScript, /As respostas usam apenas a ficha do modelo selecionado/);
+    assert.match(labScript, /function speakFriday\(message\)/);
+    assert.match(labScript, /window\.jarvisSpeechCoordinator\.enqueueFriday\(message, \{/);
+    assert.match(labScript, /lang: "pt-PT"/);
+    assert.match(labScript, /fetch\("\/api\/friday\/voice"/);
+    assert.match(labScript, /enqueueFridayAudio\(/);
+    assert.match(appScript, /enqueueFridayAudio\(url, onError\)/);
+    assert.match(labScript, /if \(speaker === "F\.R\.I\.D\.A\.Y\."\) speakFriday\(message\)/);
+    assert.match(labScript, /window\.jarvisSpeechCoordinator\.cancelFriday\(\)/);
+    assert.doesNotMatch(labScript, /window\.speechSynthesis\.(speak|cancel)\(/);
+    assert.match(appScript, /window\.jarvisSpeechCoordinator = Object\.freeze\(/);
+    assert.match(appScript, /cancelSpeechOwner\(owner\)/);
+    assert.match(appScript, /if \(item\.owner !== "friday"\) setAssistantState\("speaking"/);
 
     const intelligenceStyles = styles.split("/* The blue holographic treatment is restricted to the Intelligence workspace. */")[1];
     assert.ok(intelligenceStyles, "the Intelligence-only visual layer should be present");
@@ -471,6 +484,79 @@ test("serves the isolated F.R.I.D.A.Y. 3D intelligence lab", async () => {
     assert.match(fridayAlignmentStyles, /\.app-shell\[data-environment="intelligence"\] \.dashboard\s*\{[^}]*grid-template-columns:\s*minmax\(0, 3\.4fr\) minmax\(220px, 1fr\)/);
     assert.match(fridayAlignmentStyles, /\.app-shell\[data-environment="intelligence"\] \.left-column\s*\{\s*display:\s*none;/);
     assert.match(fridayAlignmentStyles, /\.app-shell\[data-environment="intelligence"\] #interface-atmosphere-canvas\s*\{[^}]*hue-rotate\(155deg\)/);
+  });
+});
+
+test("F.R.I.D.A.Y. Fish Audio uses separate server credentials", async () => {
+  let receivedSpeech;
+  await withServer({
+    env: {
+      FISH_AUDIO_API_KEY: "jarvis-private-key",
+      FISH_AUDIO_VOICE_ID: "jarvis-voice",
+      FRIDAY_FISH_AUDIO_API_KEY: "friday-private-key",
+      FRIDAY_FISH_AUDIO_VOICE_ID: "friday-voice",
+      FRIDAY_FISH_AUDIO_MODEL: "friday-model",
+    },
+    fridaySpeech: async (text, settings) => {
+      receivedSpeech = { text, settings };
+      return "/api/friday/audio/00000000-0000-4000-8000-000000000001";
+    },
+  }, async (baseUrl) => {
+    const status = await fetch(`${baseUrl}/api/friday/voice`);
+    assert.deepEqual(await status.json(), { configured: true });
+
+    const response = await fetch(`${baseUrl}/api/friday/voice`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text: "Resposta contextual da F.R.I.D.A.Y." }),
+    });
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), {
+      audioUrl: "/api/friday/audio/00000000-0000-4000-8000-000000000001",
+    });
+    assert.deepEqual(receivedSpeech, {
+      text: "Resposta contextual da F.R.I.D.A.Y.",
+      settings: {
+        fishKey: "friday-private-key",
+        voiceId: "friday-voice",
+        fishModel: "friday-model",
+      },
+    });
+
+    const empty = await fetch(`${baseUrl}/api/friday/voice`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text: " " }),
+    });
+    assert.equal(empty.status, 400);
+    const oversized = await fetch(`${baseUrl}/api/friday/voice`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text: "x".repeat(4001) }),
+    });
+    assert.equal(oversized.status, 413);
+  });
+});
+
+test("F.R.I.D.A.Y. voice reports missing dedicated credentials", async () => {
+  let speechCalled = false;
+  await withServer({
+    env: {},
+    fridaySpeech: async () => {
+      speechCalled = true;
+      return "/api/friday/audio/unexpected";
+    },
+  }, async (baseUrl) => {
+    const status = await fetch(`${baseUrl}/api/friday/voice`);
+    assert.deepEqual(await status.json(), { configured: false });
+
+    const response = await fetch(`${baseUrl}/api/friday/voice`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text: "Resposta de teste." }),
+    });
+    assert.equal(response.status, 503);
+    assert.equal(speechCalled, false);
   });
 });
 
