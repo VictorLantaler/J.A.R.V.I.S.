@@ -45,6 +45,27 @@ const MODEL_CATALOG = [
 
 const LOCAL_MODEL_CATALOG = [
   {
+    id: "ecorche-anatomy-study",
+    name: "ESTUDO DE ANATOMIA · ECORCHÉ",
+    categoryId: "anatomy",
+    fileName: "ecorche_-_anatomy_study.glb",
+    keywords: ["ecorche", "anatomia", "músculos", "esqueleto", "humano"],
+  },
+  {
+    id: "human-brain",
+    name: "ENCÉFALO HUMANO",
+    categoryId: "anatomy",
+    fileName: "encefalo_humano.glb",
+    keywords: ["encéfalo", "cérebro", "anatomia", "humano", "neurociência"],
+  },
+  {
+    id: "human-digestive-system",
+    name: "SISTEMA DIGESTIVO HUMANO · EVE3D",
+    categoryId: "anatomy",
+    fileName: "eve3d_sistema_digestivo_humano.glb",
+    keywords: ["digestivo", "sistema digestório", "anatomia", "órgãos", "humano"],
+  },
+  {
     id: "iron-man-mark-44-hulkbuster",
     name: "IRON MAN MARK 44 · HULKBUSTER",
     categoryId: "engineering",
@@ -75,8 +96,8 @@ const LOCAL_MODEL_CATALOG = [
 ];
 
 function addSceneLights(scene) {
-  scene.add(new THREE.HemisphereLight(0xbdefff, 0x06121b, 1.1));
-  const key = new THREE.DirectionalLight(COLORS.white, 2.25);
+  scene.add(new THREE.HemisphereLight(0xbdefff, 0x06121b, 0.55));
+  const key = new THREE.DirectionalLight(COLORS.white, 1.35);
   key.position.set(3.2, 4.2, 5.2);
   key.castShadow = true;
   key.shadow.mapSize.set(1024, 1024);
@@ -84,10 +105,10 @@ function addSceneLights(scene) {
   key.shadow.camera.far = 16;
   key.shadow.bias = -0.0002;
   scene.add(key);
-  const rim = new THREE.PointLight(COLORS.cyan, 24, 10);
+  const rim = new THREE.PointLight(COLORS.cyan, 5, 10);
   rim.position.set(-2.2, 1.4, -2.6);
   scene.add(rim);
-  const fill = new THREE.PointLight(COLORS.blue, 12, 8);
+  const fill = new THREE.PointLight(COLORS.blue, 2.5, 8);
   fill.position.set(2.3, -1.3, 3);
   scene.add(fill);
   const floor = new THREE.Mesh(
@@ -147,6 +168,14 @@ function disposeInstance(root, disposeGeometry) {
   root.userData.animationMixer?.stopAllAction();
 }
 
+function cloneModelMaterial(material) {
+  const clone = material.clone();
+  if (Number.isFinite(clone.emissiveIntensity)) {
+    clone.emissiveIntensity = Math.min(clone.emissiveIntensity, 1.25);
+  }
+  return clone;
+}
+
 function prepareImportedInstance(model) {
   const importedScene = cloneSkinnedModel(model.importedScene);
   const root = new THREE.Group();
@@ -192,8 +221,8 @@ function prepareImportedInstance(model) {
       if (child.isMesh) {
         child.userData.componentId = component.id;
         child.material = Array.isArray(child.material)
-          ? child.material.map((material) => material.clone())
-          : child.material.clone();
+          ? child.material.map(cloneModelMaterial)
+          : cloneModelMaterial(child.material);
         child.userData.originalMaterial = child.material;
         child.castShadow = true;
         child.receiveShadow = true;
@@ -210,8 +239,8 @@ function prepareImportedInstance(model) {
       if (child.isMesh) {
         child.userData.componentId = "scene";
         child.material = Array.isArray(child.material)
-          ? child.material.map((material) => material.clone())
-          : child.material.clone();
+          ? child.material.map(cloneModelMaterial)
+          : cloneModelMaterial(child.material);
         child.userData.originalMaterial = child.material;
         child.castShadow = true;
         child.receiveShadow = true;
@@ -333,7 +362,7 @@ export function createIntelligenceLab(root) {
     renderer.setClearColor(COLORS.background, 0);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.08;
+    renderer.toneMappingExposure = 0.88;
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   } catch (error) {
@@ -356,12 +385,12 @@ export function createIntelligenceLab(root) {
     ambientOcclusion.minDistance = 0.001;
     ambientOcclusion.maxDistance = 0.08;
     composer.addPass(ambientOcclusion);
-    composer.addPass(new UnrealBloomPass(new THREE.Vector2(1, 1), 0.35, 0.45, 0.82));
+    composer.addPass(new UnrealBloomPass(new THREE.Vector2(1, 1), 0.15, 0.45, 0.93));
     composer.addPass(new OutputPass());
     const pmrem = new THREE.PMREMGenerator(renderer);
     const roomEnvironment = new RoomEnvironment();
     scene.environment = pmrem.fromScene(roomEnvironment, 0.04).texture;
-    scene.environmentIntensity = 0.72;
+    scene.environmentIntensity = 0.5;
     roomEnvironment.dispose();
     pmrem.dispose();
     dracoLoader = new DRACOLoader();

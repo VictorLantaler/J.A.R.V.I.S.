@@ -562,6 +562,24 @@ test("serves the isolated F.R.I.D.A.Y. 3D intelligence lab", async () => {
   });
 });
 
+test("serves the added anatomy GLB models", async () => {
+  await withServer({}, async (baseUrl) => {
+    const modelFiles = [
+      "ecorche_-_anatomy_study.glb",
+      "encefalo_humano.glb",
+      "eve3d_sistema_digestivo_humano.glb",
+    ];
+    const responses = await Promise.all(
+      modelFiles.map((fileName) => fetch(`${baseUrl}/models/${fileName}`, { method: "HEAD" })),
+    );
+
+    for (const response of responses) {
+      assert.equal(response.status, 200);
+      assert.ok(Number(response.headers.get("content-length")) > 0);
+    }
+  });
+});
+
 test("J.A.R.V.I.S. Fish Audio route uses its own profile", async () => {
   let receivedSpeech;
   await withServer({
