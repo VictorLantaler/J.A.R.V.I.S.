@@ -43,6 +43,37 @@ const MODEL_CATALOG = [
   { id: "science", categoryId: "science", keywords: ["molécula", "ciência"] },
 ];
 
+const LOCAL_MODEL_CATALOG = [
+  {
+    id: "iron-man-mark-44-hulkbuster",
+    name: "IRON MAN MARK 44 · HULKBUSTER",
+    categoryId: "engineering",
+    fileName: "iron_man_mark_44_hulkbuster.glb",
+    keywords: ["iron man", "hulkbuster", "armadura", "robô", "marvel", "engenharia"],
+  },
+  {
+    id: "iron-man-helmet",
+    name: "IRON MAN · HELMET",
+    categoryId: "engineering",
+    fileName: "iron_man_helmet.glb",
+    keywords: ["iron man", "capacete", "armadura", "marvel", "engenharia"],
+  },
+  {
+    id: "iron-man-rig",
+    name: "IRON MAN · RIG",
+    categoryId: "engineering",
+    fileName: "iron_man_rig.glb",
+    keywords: ["iron man", "rig", "armadura", "personagem", "marvel", "engenharia"],
+  },
+  {
+    id: "2024-delorean-alpha5",
+    name: "2024 DELOREAN ALPHA5",
+    categoryId: "automotive",
+    fileName: "2024_delorean_alpha5.glb",
+    keywords: ["delorean", "alpha5", "automóvel", "carro", "concept", "2024"],
+  },
+];
+
 function addSceneLights(scene) {
   scene.add(new THREE.HemisphereLight(0xbdefff, 0x06121b, 1.1));
   const key = new THREE.DirectionalLight(COLORS.white, 2.25);
@@ -75,7 +106,7 @@ function normalizeText(text) {
 }
 
 function createUnavailableCatalog() {
-  return MODEL_CATALOG.map(({ id, categoryId, keywords }) => ({
+  const unavailable = MODEL_CATALOG.map(({ id, categoryId, keywords }) => ({
       id,
       name: `${CATEGORIES[categoryId]} — MODELO NÃO DISPONÍVEL`,
       categoryId,
@@ -85,6 +116,17 @@ function createUnavailableCatalog() {
       available: false,
       source: "SEM ASSET 3D LOCAL VERIFICADO",
     }));
+  return LOCAL_MODEL_CATALOG.map(({ id, name, categoryId, fileName, keywords }) => ({
+    id,
+    name,
+    categoryId,
+    fileName,
+    description: "Modelo 3D local aguardando carregamento pela biblioteca.",
+    components: [],
+    keywords,
+    available: false,
+    source: "FICHEIRO LOCAL · LICENÇA NÃO VERIFICADA",
+  })).concat(unavailable);
 }
 
 function disposeInstance(root, disposeGeometry) {
@@ -361,6 +403,67 @@ export function createIntelligenceLab(root) {
       renderer.setSize(Math.max(lastWidth, 1), Math.max(lastHeight, 1), false);
       disposeInstance(instance.root, false);
     }
+  }
+
+  async function loadLocalCatalog() {
+    if (!renderer) return;
+    ui.importStatus.textContent = "A carregar modelos locais para o catálogo...";
+    let loadedCount = 0;
+    for (const entry of LOCAL_MODEL_CATALOG) {
+      const catalogEntry = catalog.find((model) => model.id === entry.id);
+      if (!catalogEntry) continue;
+      try {
+        const modelLoader = createModelLoader(new THREE.LoadingManager());
+        const gltf = await modelLoader.loadAsync(`/models/${encodeURIComponent(entry.fileName)}`);
+        if (!gltf.scene) throw new Error("O ficheiro não contém uma cena 3D.");
+
+        const components = gltf.scene.children.map((node, index) => ({
+          id: `local-part-${entry.id}-${index}`,
+          name: node.name.trim() || `OBJETO ${String(index + 1).padStart(2, "0")}`,
+          description: node.name.trim()
+            ? `Nó "${node.name.trim()}" declarado no modelo.`
+            : "Nó sem nome declarado no modelo.",
+          relatedComponents: [],
+        }));
+        if (components.length === 0) {
+          components.push({
+            id: `local-part-${entry.id}-scene`,
+            name: gltf.scene.name.trim() || "CENA 3D",
+            description: "Cena do ficheiro; o modelo não declara componentes separados.",
+            relatedComponents: [],
+          });
+        }
+        const materialNames = new Set();
+        gltf.scene.traverse((node) => {
+          if (!node.isMesh) return;
+          const materials = Array.isArray(node.material) ? node.material : [node.material];
+          materials.forEach((material) => {
+            if (typeof material.name === "string" && material.name.trim()) materialNames.add(material.name.trim());
+          });
+        });
+
+        Object.assign(catalogEntry, {
+          description: `Modelo local ${entry.fileName}. A ficha apresenta apenas componentes e materiais declarados no ficheiro.`,
+          components,
+          materials: [...materialNames],
+          importedScene: gltf.scene,
+          animations: gltf.animations ?? [],
+          available: true,
+          source: "FICHEIRO LOCAL · LICENÇA NÃO VERIFICADA",
+        });
+        const thumbnail = makeThumbnail(catalogEntry);
+        if (thumbnail) thumbnails.set(catalogEntry.id, thumbnail);
+        loadedCount += 1;
+      } catch (error) {
+        console.error(`Não foi possível carregar ${entry.fileName}.`, error);
+        catalogEntry.description = `Falha ao carregar o ficheiro local ${entry.fileName}: ${error.message}`;
+        catalogEntry.source = "FICHEIRO LOCAL · ERRO DE LEITURA";
+      }
+      renderLibrary();
+    }
+    ui.importStatus.textContent = loadedCount
+      ? `${loadedCount} modelo(s) local(ais) carregado(s); selecione um cartão para explorar.`
+      : "Nenhum modelo local pôde ser carregado.";
   }
 
   function setSelectedComponent(componentId) {
@@ -1130,17 +1233,17 @@ export function createIntelligenceLab(root) {
   root.querySelector('[data-intel-action="rotate"]').classList.toggle("is-active", autoRotate);
   ui.rendererFallback.hidden = !renderer;
   if (renderer) {
-    ui.rendererFallback.textContent = "Nenhum modelo local disponível. Importe um GLB/glTF real para iniciar a exploração; fontes externas não estão ligadas a este catálogo.";
+    ui.rendererFallback.textContent = "A carregar modelos 3D locais do catálogo.";
   } else {
     ui.importButton.disabled = true;
   }
   ui.actionButtons.forEach((button) => {
     button.disabled = button.dataset.intelAction !== "fullscreen";
   });
-  ui.viewerTitle.textContent = "A IMPORTAR UM MODELO 3D";
-  ui.selectedName.textContent = "Nenhum modelo disponível";
+  ui.viewerTitle.textContent = "CATÁLOGO DE MODELOS 3D";
+  ui.selectedName.textContent = "Nenhum modelo selecionado";
   ui.selectedCategory.textContent = "CATÁLOGO LOCAL";
-  ui.selectedDescription.textContent = "Os modelos de demonstração foram removidos. Importe um asset GLB/glTF cuja licença de utilização conheça.";
+  ui.selectedDescription.textContent = "Selecione um modelo 3D local para iniciar a exploração.";
   ui.selectedMaterials.textContent = "Indisponíveis sem um modelo selecionado.";
   ui.relatedComponents.textContent = "Indisponíveis sem um modelo selecionado.";
   ui.componentList.replaceChildren();
@@ -1148,8 +1251,9 @@ export function createIntelligenceLab(root) {
   renderLibrary();
   renderAssistantMessage(
     "F.R.I.D.A.Y.",
-    "Assistente contextual local pronta. Não há modelos 3D locais verificados; importe um GLB/glTF para explorar dados e materiais declarados no próprio ficheiro.",
+    "Assistente contextual local pronta. O catálogo está a carregar modelos 3D locais; os metadados e a licença são apresentados apenas quando verificados.",
   );
+  if (renderer) void loadLocalCatalog();
 
   resizeObserver = new ResizeObserver(resizeRenderer);
   resizeObserver.observe(ui.viewport);
