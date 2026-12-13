@@ -86,6 +86,9 @@ test("serves the HUD assets and truthful status without secrets", async () => {
     assert.match(page, /id="ai-mode"/);
     assert.match(page, /id="ambient-canvas"/);
     assert.match(page, /id="interface-atmosphere-canvas" aria-hidden="true"/);
+    assert.match(page, /data-brand-name="jarvis" aria-hidden="false">J\.A\.R\.V\.I\.S\./);
+    assert.match(page, /data-brand-name="friday" aria-hidden="true">F\.R\.I\.D\.A\.Y\./);
+    assert.match(page, /class="intel-lab-title"[\s\S]*LABORATÓRIO <span>\/\/\/ EXPLORAÇÃO 3D/);
     assert.match(page, /id="calendar-previous"[^>]*>&lt;<\/button>/);
     assert.match(page, /id="calendar-next"[^>]*>&gt;<\/button>/);
     for (const panel of [
@@ -240,6 +243,17 @@ test("serves the HUD assets and truthful status without secrets", async () => {
     const cornerLayerStyles = styles.split("/* Keep the corner guides above the header without moving or resizing them. */")[1];
     assert.ok(cornerLayerStyles, "corner visibility should be corrected in the final style layer");
     assert.match(cornerLayerStyles, /\.app-shell > \.corner-mark\s*\{\s*z-index:\s*11;/);
+    const alignmentAndFridayStyles = styles.split("/* Shared alignment references for the dashboard's outer grid and corner marks. */")[1];
+    assert.ok(alignmentAndFridayStyles, "dashboard grid alignment should use shared layout tokens");
+    assert.match(alignmentAndFridayStyles, /--dashboard-grid-edge:\s*clamp\(18px, 2vw, 40px\)/);
+    assert.match(alignmentAndFridayStyles, /--dashboard-grid-column-gap:\s*clamp\(16px, 1\.5vw, 36px\)/);
+    assert.match(alignmentAndFridayStyles, /@media \(min-width: 1700px\)[\s\S]*--dashboard-grid-edge:\s*clamp\(32px, 2\.4vw, 56px\)/);
+    assert.match(alignmentAndFridayStyles, /\.app-shell > \.corner-top-left,[\s\S]*left:\s*var\(--dashboard-grid-edge\)/);
+    assert.match(alignmentAndFridayStyles, /\.app-shell \.dashboard\s*\{[^}]*column-gap:\s*var\(--dashboard-grid-column-gap\);[^}]*row-gap:\s*var\(--dashboard-grid-row-gap\);/s);
+    assert.match(styles, /\.intel-lab-header\s*\{[^}]*display:\s*grid;[^}]*grid-template-columns:\s*var\(--intel-library-track\) var\(--intel-viewer-track\) var\(--intel-analysis-track\)/s);
+    assert.match(styles, /\.intel-workspace\s*\{[^}]*grid-template-columns:\s*var\(--intel-library-track\) var\(--intel-viewer-track\) var\(--intel-analysis-track\)/s);
+    assert.match(alignmentAndFridayStyles, /\.app-shell\[data-environment="intelligence"\]\s*\{[^}]*--orange-bright:\s*#43dfff/s);
+    assert.match(alignmentAndFridayStyles, /\.app-shell\[data-environment="intelligence"\] > \.corner-mark::before/);
     assert.match(darkAmberStyles, /Dark Amber core geometry and compact three-zone center layout[\s\S]*\.center-stage \.conversation-panel\s*\{[^}]*max-height:\s*210px;/s);
     assert.match(darkAmberStyles, /\.core-center-label\s*\{[^}]*--core-label-scale:\s*1;[^}]*transform:\s*translate3d\(-50%, -50%, 0\) scale\(var\(--core-label-scale\)\);/s);
     assert.equal(ambientHologramResponse.status, 200);
@@ -386,6 +400,77 @@ test("serves the HUD assets and truthful status without secrets", async () => {
     assert.ok(metrics.memoryUsedBytes > 0);
     assert.ok(metrics.memoryTotalBytes >= metrics.memoryUsedBytes);
     assert.ok(metrics.cpuPercent === null || (metrics.cpuPercent >= 0 && metrics.cpuPercent <= 100));
+  });
+});
+
+test("serves the isolated F.R.I.D.A.Y. 3D intelligence lab", async () => {
+  await withServer({}, async (baseUrl) => {
+    const [pageResponse, styleResponse, appResponse, labResponse, loaderResponse, skeletonUtilsResponse] =
+      await Promise.all([
+        fetch(baseUrl),
+        fetch(`${baseUrl}/css/interface.css`),
+        fetch(`${baseUrl}/js/app.js`),
+        fetch(`${baseUrl}/js/intelligence-lab.js`),
+        fetch(`${baseUrl}/vendor/three/examples/jsm/loaders/GLTFLoader.js`),
+        fetch(`${baseUrl}/vendor/three/examples/jsm/utils/SkeletonUtils.js`),
+      ]);
+
+    for (const response of [
+      pageResponse,
+      styleResponse,
+      appResponse,
+      labResponse,
+      loaderResponse,
+      skeletonUtilsResponse,
+    ]) {
+      assert.equal(response.status, 200);
+    }
+    assert.match(
+      pageResponse.headers.get("content-security-policy"),
+      /script-src 'self' 'sha256-9SMvWTcZgwNZHmRAmFtTb\/lia2rn328UzcbSL1NRmso='/,
+    );
+
+    const [page, styles, appScript, labScript] = await Promise.all([
+      pageResponse.text(),
+      styleResponse.text(),
+      appResponse.text(),
+      labResponse.text(),
+    ]);
+    assert.match(page, /id="intelligence-lab"[^>]*hidden/);
+    assert.match(page, /type="importmap"[\s\S]*"three": "\/vendor\/three\/build\/three\.module\.js"/);
+    assert.match(page, /INTELIGÊNCIA ARTIFICIAL|F\.R\.I\.D\.A\.Y\./);
+    assert.match(page, /id="intel-model-search"/);
+    assert.match(page, /id="intel-category-filter"/);
+    assert.match(page, /id="intel-assistant-form"/);
+    assert.match(page, /id="intelligence-model-import" type="file" accept="\.glb,model\/gltf-binary" hidden/);
+    assert.match(appScript, /import \{ createIntelligenceLab \} from "\.\/intelligence-lab\.js"/);
+    assert.match(appScript, /intelligenceLab\?\.setActive\(nextEnvironment === "intelligence"\)/);
+    assert.match(appScript, /const activeBrand = currentEnvironment === "intelligence" \? "friday" : "jarvis"/);
+    assert.match(appScript, /brandName\.setAttribute\("aria-hidden", String\(brandName\.dataset\.brandName !== activeBrand\)\)/);
+    assert.match(appScript, /brandName\.setAttribute\("aria-label", activeBrand === "friday" \? "F\.R\.I\.D\.A\.Y\." : "J\.A\.R\.V\.I\.S\."\)/);
+    assert.match(appScript, /centerStage\.setAttribute\([\s\S]*"Ambiente de inteligência F\.R\.I\.D\.A\.Y\." : "Núcleo e conversa J\.A\.R\.V\.I\.S\."/);
+    assert.match(labScript, /new THREE\.WebGLRenderer/);
+    assert.match(labScript, /new THREE\.Raycaster/);
+    assert.match(labScript, /requestAnimationFrame\(frame\)/);
+    assert.match(labScript, /loader\.parse\(arrayBuffer, "", resolve, reject\)/);
+    assert.match(labScript, /40 \* 1024 \* 1024/);
+    assert.match(labScript, /As respostas usam apenas a ficha do modelo selecionado/);
+
+    const intelligenceStyles = styles.split("/* The blue holographic treatment is restricted to the Intelligence workspace. */")[1];
+    assert.ok(intelligenceStyles, "the Intelligence-only visual layer should be present");
+    assert.match(intelligenceStyles, /\.app-shell\[data-environment="intelligence"\]/);
+    assert.match(intelligenceStyles, /--intel-cyan:\s*#3bd9ff/i);
+    assert.match(intelligenceStyles, /@media \(max-width: 680px\)/);
+    assert.match(intelligenceStyles, /@media \(prefers-reduced-motion: reduce\)/);
+    const fridayAlignmentStyles = intelligenceStyles.split("/* Shared alignment references for the dashboard's outer grid and corner marks. */")[1];
+    assert.ok(fridayAlignmentStyles, "the F.R.I.D.A.Y. theme should include its scoped global-grid integration");
+    assert.match(fridayAlignmentStyles, /\.app-shell\[data-environment="intelligence"\] \.side-column > \.hud-panel/);
+    assert.match(fridayAlignmentStyles, /\.app-shell\[data-environment="intelligence"\] \.environment-tab\[aria-pressed="true"\]/);
+    assert.match(fridayAlignmentStyles, /\.app-shell\[data-environment="intelligence"\] \.topbar/);
+    assert.match(fridayAlignmentStyles, /\.app-shell\[data-environment="intelligence"\] \.brand-name \[data-brand-name="friday"\]/);
+    assert.match(fridayAlignmentStyles, /\.app-shell\[data-environment="intelligence"\] \.dashboard\s*\{[^}]*grid-template-columns:\s*minmax\(0, 3\.4fr\) minmax\(220px, 1fr\)/);
+    assert.match(fridayAlignmentStyles, /\.app-shell\[data-environment="intelligence"\] \.left-column\s*\{\s*display:\s*none;/);
+    assert.match(fridayAlignmentStyles, /\.app-shell\[data-environment="intelligence"\] #interface-atmosphere-canvas\s*\{[^}]*hue-rotate\(155deg\)/);
   });
 });
 

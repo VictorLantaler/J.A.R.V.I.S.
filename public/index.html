@@ -13,6 +13,9 @@
       rel="stylesheet"
     />
     <link rel="stylesheet" href="/css/interface.css" />
+    <script type="importmap">
+      { "imports": { "three": "/vendor/three/build/three.module.js" } }
+    </script>
     <script type="module" src="/js/app.js"></script>
   </head>
   <body>
@@ -29,7 +32,10 @@
         <div class="brand-lockup">
           <div class="reactor-mark brand-symbol" aria-hidden="true"><img src="/images/arc-reactor.png" alt="" /></div>
           <div>
-            <p class="brand-name">J.A.R.V.I.S.</p>
+            <p class="brand-name">
+              <span data-brand-name="jarvis" aria-hidden="false">J.A.R.V.I.S.</span>
+              <span data-brand-name="friday" aria-hidden="true">F.R.I.D.A.Y.</span>
+            </p>
             <p class="brand-caption">PERSONAL INTELLIGENCE SYSTEM</p>
           </div>
         </div>
@@ -226,6 +232,109 @@
               <span>NOTIFICAÇÕES</span><span class="notification-count" id="notification-toggle-count">01</span>
             </button>
           </nav>
+          <section class="intelligence-lab" id="intelligence-lab" aria-label="Laboratório de inteligência F.R.I.D.A.Y." hidden>
+            <header class="intel-lab-header">
+              <div class="intel-lab-title">
+                <span class="intel-eyebrow">INTERFACE DE ANÁLISE VISUAL</span>
+                <h2>LABORATÓRIO <span>/// EXPLORAÇÃO 3D</span></h2>
+              </div>
+              <div class="intel-session-status">
+                <i aria-hidden="true"></i>
+                <span id="intel-renderer-status">A PREPARAR VISUALIZADOR</span>
+              </div>
+            </header>
+            <div class="intel-workspace">
+              <aside class="intel-panel intel-library-panel" aria-label="Biblioteca de modelos 3D">
+                <div class="intel-panel-heading">
+                  <div><span class="intel-eyebrow">CATÁLOGO LOCAL</span><h3>BIBLIOTECA 3D</h3></div>
+                  <span class="intel-count" id="intel-model-count">00</span>
+                </div>
+                <label class="sr-only" for="intel-model-search">Pesquisar modelos</label>
+                <input class="intel-input" id="intel-model-search" type="search" placeholder="PESQUISAR MODELOS..." autocomplete="off" />
+                <label class="sr-only" for="intel-category-filter">Filtrar por categoria</label>
+                <select class="intel-input" id="intel-category-filter">
+                  <option value="all">TODAS AS CATEGORIAS</option>
+                  <option value="anatomy">ANATOMIA</option>
+                  <option value="engineering">ENGENHARIA</option>
+                  <option value="automotive">AUTOMÓVEIS</option>
+                  <option value="aviation">AERONÁUTICA</option>
+                  <option value="aerospace">AEROESPACIAL</option>
+                  <option value="architecture">ARQUITETURA</option>
+                  <option value="technology">TECNOLOGIA</option>
+                  <option value="science">CIÊNCIA</option>
+                  <option value="objects">OBJETOS</option>
+                  <option value="imported">IMPORTADOS</option>
+                </select>
+                <div class="intel-library-filters" role="group" aria-label="Filtros da biblioteca">
+                  <button class="intel-filter-button is-active" type="button" data-library-filter="all" aria-pressed="true">CATÁLOGO</button>
+                  <button class="intel-filter-button" type="button" data-library-filter="recent" aria-pressed="false">RECENTES</button>
+                  <button class="intel-filter-button" type="button" data-library-filter="favorites" aria-pressed="false">FAVORITOS</button>
+                </div>
+                <div class="intel-model-list" id="intel-model-list" aria-live="polite"></div>
+                <div class="intel-import-area">
+                  <input id="intelligence-model-import" type="file" accept=".glb,model/gltf-binary" hidden />
+                  <button class="intel-import-button" id="intel-import-button" type="button">IMPORTAR MODELO .GLB</button>
+                  <span id="intel-import-status" role="status">Ficheiros importados são processados localmente.</span>
+                </div>
+              </aside>
+
+              <section class="intel-panel intel-viewer-panel" aria-label="Visualizador tridimensional">
+                <div class="intel-viewer-heading">
+                  <div><span class="intel-eyebrow">EXPLORAÇÃO ESPACIAL</span><h3 id="intel-viewer-title">A SELECIONAR MODELO</h3></div>
+                  <span class="intel-viewer-mode" id="intel-viewer-mode">VISTA COMPLETA</span>
+                </div>
+                <div class="intel-model-viewport" id="intel-model-viewport" tabindex="0" aria-label="Visualizador 3D. Arraste para rodar e use a roda do rato para aproximar.">
+                  <canvas id="intel-model-canvas" aria-label="Modelo tridimensional selecionado"></canvas>
+                  <div class="intel-viewer-fallback" id="intel-viewer-fallback" role="status" hidden></div>
+                  <div class="intel-viewer-coordinates" aria-hidden="true"><span>3D / WEBGL</span><span>ARRASTAR · RODAR</span></div>
+                  <div class="intel-view-controls" role="group" aria-label="Controlos do modelo">
+                    <button type="button" data-intel-action="zoom-in" aria-label="Aumentar zoom do modelo">+</button>
+                    <button type="button" data-intel-action="zoom-out" aria-label="Diminuir zoom do modelo">−</button>
+                    <button type="button" data-intel-action="reset" aria-label="Repor vista do modelo">↺</button>
+                  </div>
+                </div>
+                <div class="intel-viewer-footer">
+                  <span id="intel-model-provenance">MODELO ESQUEMÁTICO · GEOMETRIA LOCAL</span>
+                  <div role="group" aria-label="Opções de visualização">
+                    <button class="intel-mode-button is-active" type="button" data-intel-action="rotate" aria-pressed="true">ROTAÇÃO</button>
+                    <button class="intel-mode-button" type="button" data-intel-action="explode" aria-pressed="false">DETALHAR</button>
+                  </div>
+                </div>
+              </section>
+
+              <aside class="intel-panel intel-analysis-panel" aria-label="Análise do modelo e assistente F.R.I.D.A.Y.">
+                <section class="intel-model-analysis" aria-labelledby="intel-analysis-title">
+                  <div class="intel-panel-heading">
+                    <div><span class="intel-eyebrow">CONTEXTO DO OBJETO</span><h3 id="intel-analysis-title">ANÁLISE DO MODELO</h3></div>
+                    <span class="intel-analysis-marker" aria-hidden="true">01</span>
+                  </div>
+                  <h4 id="intel-selected-name">Nenhum modelo selecionado</h4>
+                  <span class="intel-category-tag" id="intel-selected-category">CATÁLOGO</span>
+                  <p class="intel-model-description" id="intel-selected-description">Selecione um objeto para consultar a ficha disponível.</p>
+                  <div class="intel-component-heading"><span>COMPONENTES</span><span id="intel-component-count">00</span></div>
+                  <div class="intel-component-list" id="intel-component-list"></div>
+                  <div class="intel-spec-note">
+                    <span>ESPECIFICAÇÕES TÉCNICAS</span>
+                    <strong id="intel-spec-status">NÃO DISPONÍVEIS</strong>
+                    <p id="intel-provenance-note">Modelos esquemáticos; não representam medidas ou características validadas.</p>
+                  </div>
+                </section>
+                <section class="intel-assistant" aria-labelledby="intel-assistant-title">
+                  <div class="intel-panel-heading">
+                    <div><span class="intel-eyebrow">ASSISTENTE CONTEXTUAL LOCAL</span><h3 id="intel-assistant-title">F.R.I.D.A.Y.</h3></div>
+                    <span class="intel-assistant-live"><i aria-hidden="true"></i> CONTEXTO</span>
+                  </div>
+                  <div class="intel-assistant-messages" id="intel-assistant-messages" aria-live="polite" aria-relevant="additions"></div>
+                  <form class="intel-assistant-form" id="intel-assistant-form">
+                    <label class="sr-only" for="intel-assistant-input">Pergunte sobre o modelo selecionado</label>
+                    <input class="intel-input" id="intel-assistant-input" name="question" maxlength="400" autocomplete="off" placeholder="PERGUNTE SOBRE O MODELO..." />
+                    <button type="submit" aria-label="Enviar pergunta à F.R.I.D.A.Y.">ENVIAR</button>
+                  </form>
+                  <p class="intel-assistant-disclaimer">Respostas limitadas aos dados disponíveis nesta ficha. Sem análise externa.</p>
+                </section>
+              </aside>
+            </div>
+          </section>
           <div class="core-wrap">
             <canvas id="reactor-canvas" aria-label="Núcleo holográfico tridimensional J.A.R.V.I.S."></canvas>
             <div class="core-center-label" aria-hidden="true">

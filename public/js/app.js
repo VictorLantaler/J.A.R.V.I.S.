@@ -1,6 +1,7 @@
 import { gsap } from "/vendor/gsap/index.js";
 import { createAmbientHologram } from "./ambient-hologram.js";
 import { createInterfaceAtmosphere } from "./interface-atmosphere.js";
+import { createIntelligenceLab } from "./intelligence-lab.js";
 import { createPrecisionReactor } from "./precision-reactor.js";
 
 const app = document.querySelector("#app");
@@ -18,7 +19,10 @@ const notificationList = document.querySelector("#notification-list");
 const notificationCount = document.querySelector("#notification-count");
 const notificationToggle = document.querySelector("#notifications-toggle");
 const notificationToggleCount = document.querySelector("#notification-toggle-count");
+const brandName = document.querySelector(".brand-name");
+const centerStage = document.querySelector(".center-stage");
 const environmentTabs = document.querySelectorAll("[data-environment-target]");
+const brandNames = document.querySelectorAll("[data-brand-name]");
 const environmentPanels = document.querySelectorAll(".side-column .hud-panel");
 const atmosphereCanvas = document.querySelector("#interface-atmosphere-canvas");
 const ambientCanvas = document.querySelector("#ambient-canvas");
@@ -35,6 +39,7 @@ const LISBON_TIME_ZONE = "Europe/Lisbon";
 let precisionReactor;
 let ambientHologram;
 let interfaceAtmosphere;
+let intelligenceLab;
 let currentState = "standby";
 let currentEnvironment = "command";
 let notificationsOpen = false;
@@ -232,6 +237,15 @@ function renderEnvironmentPanels({ animate = true } = {}) {
   if (notificationsOpen) visiblePanels.add("notifications-panel");
   const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   app.dataset.environment = currentEnvironment;
+  const activeBrand = currentEnvironment === "intelligence" ? "friday" : "jarvis";
+  brandName.setAttribute("aria-label", activeBrand === "friday" ? "F.R.I.D.A.Y." : "J.A.R.V.I.S.");
+  centerStage.setAttribute(
+    "aria-label",
+    activeBrand === "friday" ? "Ambiente de inteligência F.R.I.D.A.Y." : "Núcleo e conversa J.A.R.V.I.S.",
+  );
+  brandNames.forEach((brandName) => {
+    brandName.setAttribute("aria-hidden", String(brandName.dataset.brandName !== activeBrand));
+  });
   environmentTabs.forEach((tab) => {
     tab.setAttribute("aria-pressed", String(tab.dataset.environmentTarget === currentEnvironment));
   });
@@ -329,6 +343,17 @@ function switchEnvironment(nextEnvironment, { animate = true } = {}) {
     );
   }
   renderEnvironmentPanels({ animate });
+  if (nextEnvironment === "intelligence" && !intelligenceLab) {
+    try {
+      intelligenceLab = createIntelligenceLab(document.querySelector("#intelligence-lab"));
+    } catch (error) {
+      const status = document.querySelector("#intel-renderer-status");
+      status.textContent = "LABORATÓRIO INDISPONÍVEL";
+      console.error("Não foi possível iniciar o laboratório de inteligência.", error);
+      showToast(`Laboratório de inteligência indisponível: ${error.message}`);
+    }
+  }
+  intelligenceLab?.setActive(nextEnvironment === "intelligence");
   interfaceAtmosphere?.setEnvironment(currentEnvironment);
 }
 

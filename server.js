@@ -256,7 +256,7 @@ export function createApp({
       "Referrer-Policy": "no-referrer",
       "Permissions-Policy": "microphone=(self)",
       "Content-Security-Policy":
-        "default-src 'self'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; img-src 'self' data:; connect-src 'self' https://api.open-meteo.com; media-src 'self' blob:; font-src 'self' https://fonts.gstatic.com",
+        "default-src 'self'; script-src 'self' 'sha256-9SMvWTcZgwNZHmRAmFtTb/lia2rn328UzcbSL1NRmso='; style-src 'self' https://fonts.googleapis.com; img-src 'self' data:; connect-src 'self' https://api.open-meteo.com; media-src 'self' blob:; font-src 'self' https://fonts.gstatic.com",
     });
     next();
   });
