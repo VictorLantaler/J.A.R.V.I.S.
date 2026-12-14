@@ -271,7 +271,9 @@ test("serves the HUD assets and truthful status without secrets", async () => {
     assert.match(alignmentAndFridayStyles, /\.app-shell \.dashboard\s*\{[^}]*column-gap:\s*var\(--dashboard-grid-column-gap\);[^}]*row-gap:\s*var\(--dashboard-grid-row-gap\);/s);
     assert.match(styles, /\.intel-lab-header\s*\{[^}]*display:\s*grid;[^}]*grid-template-columns:\s*var\(--intel-library-track\) var\(--intel-viewer-track\) var\(--intel-analysis-track\)/s);
     assert.match(styles, /\.intel-workspace\s*\{[^}]*grid-template-columns:\s*var\(--intel-library-track\) var\(--intel-viewer-track\) var\(--intel-analysis-track\)/s);
+    assert.match(styles, /\.intelligence-lab\s*\{[^}]*--intel-library-track:\s*minmax\(0,\s*1fr\);[^}]*--intel-viewer-track:\s*minmax\(0,\s*1fr\);[^}]*--intel-analysis-track:\s*minmax\(0,\s*1fr\);/s);
     assert.match(alignmentAndFridayStyles, /\.app-shell\[data-environment="intelligence"\]\s*\{[^}]*--orange-bright:\s*#43dfff/s);
+    assert.match(styles, /\.app-shell\[data-environment="intelligence"\] #intelligence-lab\s*\{\s*margin-top:\s*-36px;/);
     assert.match(alignmentAndFridayStyles, /\.app-shell\[data-environment="intelligence"\] > \.corner-mark::before/);
     assert.match(darkAmberStyles, /Dark Amber core geometry and compact three-zone center layout[\s\S]*\.center-stage \.conversation-panel\s*\{[^}]*max-height:\s*210px;/s);
     assert.match(darkAmberStyles, /\.core-center-label\s*\{[^}]*--core-label-scale:\s*1;[^}]*transform:\s*translate3d\(-50%, -50%, 0\) scale\(var\(--core-label-scale\)\);/s);
@@ -469,6 +471,10 @@ test("serves the isolated F.R.I.D.A.Y. 3D intelligence lab", async () => {
       pageResponse.headers.get("content-security-policy"),
       /script-src 'self' 'sha256-9SMvWTcZgwNZHmRAmFtTb\/lia2rn328UzcbSL1NRmso='/,
     );
+    assert.match(
+      pageResponse.headers.get("content-security-policy"),
+      /connect-src 'self' blob: https:\/\/api\.open-meteo\.com/,
+    );
 
     const [page, styles, appScript, arcReactorScript, labScript] = await Promise.all([
       pageResponse.text(),
@@ -528,7 +534,13 @@ test("serves the isolated F.R.I.D.A.Y. 3D intelligence lab", async () => {
     assert.match(labScript, /available: false/);
     assert.match(labScript, /Este registo não tem um modelo 3D real associado/);
     assert.doesNotMatch(labScript, /new THREE\.(?:Box|Sphere|Cylinder|Torus)Geometry/);
-    assert.match(labScript, /Não declarados no modelo/);
+    assert.match(labScript, /O ficheiro não declara materiais disponíveis/);
+    assert.match(labScript, /KHR_materials_pbrSpecularGlossiness/);
+    assert.match(labScript, /function analyzeModelScene/);
+    assert.match(labScript, /function setCameraView/);
+    assert.match(labScript, /function isolateSelectedComponent/);
+    assert.match(page, /id="intel-technical-summary"/);
+    assert.match(page, /id="intel-isolate-component"/);
     assert.match(labScript, /function speakFriday\(message\)/);
     assert.match(labScript, /window\.jarvisSpeechCoordinator\.enqueueFriday\(message, \{/);
     assert.match(labScript, /lang: "pt-PT"/);

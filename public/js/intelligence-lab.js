@@ -95,22 +95,292 @@ const LOCAL_MODEL_CATALOG = [
   },
 ];
 
+const MODEL_REFERENCE_COMPONENTS = Object.freeze({
+  "iron-man-mark-44-hulkbuster": [
+    { name: "Capacete", aliases: ["helmet", "capacete"] },
+    { name: "Reator ARC", aliases: ["arc reactor", "reator arc"] },
+    { name: "Peitoral", aliases: ["chest plate", "peitoral"] },
+    { name: "Ombreiras", aliases: ["shoulder armor", "ombreiras"] },
+    { name: "Braços mecânicos", aliases: ["mechanical arm", "braço mecânico"] },
+    { name: "Antebraços", aliases: ["forearm armor", "antebraço"] },
+    { name: "Mãos", aliases: ["mechanical hand", "mão mecânica"] },
+    { name: "Estrutura abdominal", aliases: ["abdomen armor", "estrutura abdominal"] },
+    { name: "Proteção das pernas", aliases: ["leg armor", "proteção das pernas"] },
+    { name: "Propulsores", aliases: ["thruster", "propulsor"] },
+  ],
+});
+
+const MATERIAL_TEXTURE_SLOTS = Object.freeze([
+  ["map", "cor base"],
+  ["normalMap", "normais"],
+  ["roughnessMap", "rugosidade"],
+  ["metalnessMap", "metallicidade"],
+  ["aoMap", "oclusão ambiente"],
+  ["emissiveMap", "emissiva"],
+  ["alphaMap", "alfa"],
+  ["bumpMap", "relevo"],
+  ["displacementMap", "deslocamento"],
+  ["lightMap", "iluminação"],
+  ["specularColorMap", "cor especular"],
+  ["specularIntensityMap", "intensidade especular"],
+  ["clearcoatMap", "verniz"],
+  ["clearcoatNormalMap", "normais do verniz"],
+  ["transmissionMap", "transmissão"],
+]);
+
+function registerSpecularGlossinessExtension(loader) {
+  loader.register((parser) => ({
+    name: "KHR_materials_pbrSpecularGlossiness",
+    getMaterialType(materialIndex) {
+      return parser.json.materials[materialIndex]?.extensions
+        ?.KHR_materials_pbrSpecularGlossiness
+        ? THREE.MeshPhysicalMaterial
+        : null;
+    },
+    extendMaterialParams(materialIndex, materialParams) {
+      const extension = parser.json.materials[materialIndex]?.extensions
+        ?.KHR_materials_pbrSpecularGlossiness;
+      if (!extension) return null;
+
+      const diffuse = extension.diffuseFactor ?? [1, 1, 1, 1];
+      const specular = extension.specularFactor ?? [1, 1, 1];
+      const glossiness = THREE.MathUtils.clamp(extension.glossinessFactor ?? 1, 0, 1);
+      materialParams.color = new THREE.Color().setRGB(
+        diffuse[0],
+        diffuse[1],
+        diffuse[2],
+        THREE.LinearSRGBColorSpace,
+      );
+      materialParams.opacity = diffuse[3];
+      materialParams.metalness = 0;
+      materialParams.roughness = 1 - glossiness;
+      materialParams.specularColor = new THREE.Color().setRGB(
+        specular[0],
+        specular[1],
+        specular[2],
+        THREE.LinearSRGBColorSpace,
+      );
+      materialParams.specularIntensity = 1;
+
+      const pending = [];
+      if (extension.diffuseTexture) {
+        pending.push(parser.assignTexture(
+          materialParams,
+          "map",
+          extension.diffuseTexture,
+          THREE.SRGBColorSpace,
+        ));
+      }
+      if (extension.specularGlossinessTexture) {
+        pending.push(parser.assignTexture(
+          materialParams,
+          "specularColorMap",
+          extension.specularGlossinessTexture,
+        ));
+        materialParams.onBeforeCompile = (shader) => {
+          const roughnessChunk = "#include <roughnessmap_fragment>";
+          const glossinessSample = `
+            ${roughnessChunk}
+            roughnessFactor = 1.0 - ${glossiness.toFixed(6)} * texture2D(
+              specularColorMap,
+              vSpecularColorMapUv
+            ).a;
+          `;
+          shader.fragmentShader = shader.fragmentShader.replace(roughnessChunk, glossinessSample);
+        };
+        materialParams.customProgramCacheKey = () => `friday-spec-gloss-${glossiness}`;
+      }
+      return Promise.all(pending);
+    },
+  }));
+}
+
+function analyzeModelScene(scene, animations = []) {
+  scene.updateMatrixWorld(true);
+  const nodes = [];
+  scene.traverse((node) => nodes.push(node));
+
+  const descendants = new WeakMap();
+  for (let index = nodes.length - 1; index >= 0; index -= 1) {
+    const node = nodes[index];
+    const meshes = node.isMesh ? [node] : [];
+    for (const child of node.children) meshes.push(...(descendants.get(child) ?? []));
+    descendants.set(node, meshes);
+  }
+
+  const componentByNode = new Map();
+  const components = [];
+  for (let index = 0; index < nodes.length; index += 1) {
+    const node = nodes[index];
+    const meshes = descendants.get(node) ?? [];
+    if (node === scene || meshes.length === 0) continue;
+
+    let parent = node.parent;
+    while (parent && !componentByNode.has(parent)) parent = parent.parent;
+    const materials = new Set();
+    for (const mesh of meshes) {
+      const assigned = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+      assigned.filter(Boolean).forEach((material) => materials.add(material));
+    }
+    const vertices = meshes.reduce(
+      (total, mesh) => total + (mesh.geometry.attributes.position?.count ?? 0),
+      0,
+    );
+    const triangles = meshes.reduce((total, mesh) => {
+      const geometry = mesh.geometry;
+      const vertexCount = geometry.index?.count ?? geometry.attributes.position?.count ?? 0;
+      const rangeCount = geometry.drawRange.count === Infinity
+        ? vertexCount
+        : Math.min(vertexCount, geometry.drawRange.count);
+      return total + Math.floor(rangeCount / 3);
+    }, 0);
+    const component = {
+      id: `scene-node-${index}`,
+      nodeIndex: index,
+      parentId: componentByNode.get(parent)?.id ?? null,
+      depth: 0,
+      name: node.name.trim() || `OBJETO ${String(index + 1).padStart(2, "0")}`,
+      description: node.name.trim()
+        ? `Nó "${node.name.trim()}" declarado no ficheiro.`
+        : "Nó sem nome declarado no ficheiro.",
+      type: node.isSkinnedMesh ? "MALHA ESQUELÉTICA" : node.isMesh ? "MALHA" : "GRUPO",
+      meshCount: meshes.length,
+      vertices,
+      triangles,
+      materials: [...new Set(
+        [...materials].map((material) => material.name.trim() || "SEM NOME"),
+      )],
+      relatedComponents: [],
+    };
+    componentByNode.set(node, component);
+    components.push(component);
+  }
+  for (const component of components) {
+    let parent = nodes[component.nodeIndex].parent;
+    while (parent && parent !== scene && !componentByNode.has(parent)) parent = parent.parent;
+    component.depth = parent && parent !== scene
+      ? (componentByNode.get(parent)?.depth ?? -1) + 1
+      : 0;
+  }
+
+  const meshNodes = nodes.filter((node) => node.isMesh);
+  const geometries = new Set(meshNodes.map((node) => node.geometry));
+  const materials = new Map();
+  const textures = new Set();
+  for (const mesh of meshNodes) {
+    const assigned = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+    for (const material of assigned.filter(Boolean)) {
+      if (materials.has(material.uuid)) continue;
+      const textureSlots = MATERIAL_TEXTURE_SLOTS
+        .filter(([property]) => material[property]?.isTexture)
+        .map(([, label]) => {
+          textures.add(material[MATERIAL_TEXTURE_SLOTS.find(([, item]) => item === label)[0]]);
+          return label;
+        });
+      materials.set(material.uuid, {
+        name: material.name.trim() || "SEM NOME",
+        type: material.type,
+        textureSlots,
+        metalness: Number.isFinite(material.metalness) ? material.metalness : null,
+        roughness: Number.isFinite(material.roughness) ? material.roughness : null,
+        emissiveIntensity: Number.isFinite(material.emissiveIntensity)
+          ? material.emissiveIntensity
+          : null,
+        opacity: Number.isFinite(material.opacity) ? material.opacity : 1,
+        transparent: material.transparent,
+      });
+    }
+  }
+
+  const bounds = new THREE.Box3().setFromObject(scene);
+  const dimensions = bounds.isEmpty() ? new THREE.Vector3() : bounds.getSize(new THREE.Vector3());
+  const objectCount = Math.max(0, nodes.length - 1);
+  const groups = nodes.filter((node) => node !== scene && !node.isMesh).length;
+  const skinnedMeshes = meshNodes.filter((node) => node.isSkinnedMesh);
+  const skeletons = new Set(skinnedMeshes.map((node) => node.skeleton));
+  const bones = new Set(skinnedMeshes.flatMap((node) => node.skeleton.bones));
+  const materialDetails = [...materials.values()];
+  return {
+    components,
+    materials: materialDetails.map((material) => material.name),
+    materialDetails,
+    bounds,
+    dimensions,
+    stats: {
+      objectCount,
+      groupCount: groups,
+      meshCount: meshNodes.length,
+      vertices: meshNodes.reduce(
+        (total, mesh) => total + (mesh.geometry.attributes.position?.count ?? 0),
+        0,
+      ),
+      triangles: meshNodes.reduce((total, mesh) => {
+        const geometry = mesh.geometry;
+        const vertexCount = geometry.index?.count ?? geometry.attributes.position?.count ?? 0;
+        const rangeCount = geometry.drawRange.count === Infinity
+          ? vertexCount
+          : Math.min(vertexCount, geometry.drawRange.count);
+        return total + Math.floor(rangeCount / 3);
+      }, 0),
+      materialCount: materials.size,
+      textureCount: textures.size,
+      geometryCount: geometries.size,
+      geometryGroupCount: [...geometries].reduce((total, geometry) => total + geometry.groups.length, 0),
+      indexedMeshCount: meshNodes.filter((mesh) => Boolean(mesh.geometry.index)).length,
+      meshesWithNormals: meshNodes.filter((mesh) => Boolean(mesh.geometry.attributes.normal)).length,
+      meshesWithUVs: meshNodes.filter((mesh) => Boolean(mesh.geometry.attributes.uv)).length,
+      transformedNodeCount: nodes.filter((node) => (
+        Math.abs(node.scale.x - 1) > 0.0001
+        || Math.abs(node.scale.y - 1) > 0.0001
+        || Math.abs(node.scale.z - 1) > 0.0001
+      )).length,
+      skinnedMeshCount: skinnedMeshes.length,
+      skeletonCount: skeletons.size,
+      boneCount: bones.size,
+      animations: animations.map((clip) => ({
+        name: clip.name || "ANIMAÇÃO SEM NOME",
+        duration: clip.duration,
+        trackCount: clip.tracks.length,
+      })),
+    },
+  };
+}
+
+function formatModelStats(analysis) {
+  if (!analysis) return "Análise técnica indisponível.";
+  const { stats, dimensions } = analysis;
+  return [
+    `Dimensões: ${dimensions.x.toFixed(3)} × ${dimensions.y.toFixed(3)} × ${dimensions.z.toFixed(3)} unidades do ficheiro.`,
+    `Objetos: ${stats.objectCount}; grupos: ${stats.groupCount}; malhas: ${stats.meshCount}.`,
+    `Vértices: ${stats.vertices.toLocaleString("pt-PT")}; triângulos: ${stats.triangles.toLocaleString("pt-PT")}.`,
+    `Geometrias: ${stats.geometryCount}; grupos geométricos: ${stats.geometryGroupCount}; índices: ${stats.indexedMeshCount}/${stats.meshCount} meshes.`,
+    `Normais/UV: ${stats.meshesWithNormals}/${stats.meshesWithUVs} meshes; materiais: ${stats.materialCount}; texturas ligadas: ${stats.textureCount}.`,
+    `Escalas locais explícitas: ${stats.transformedNodeCount} nó(s); transformações originais preservadas.`,
+    `Esqueleto: ${stats.skeletonCount} estrutura(s), ${stats.boneCount} osso(s); animações: ${stats.animations.length}.`,
+  ].join(" ");
+}
+
+function getExplodableComponents(model) {
+  const parents = new Set(model.components.map((component) => component.parentId).filter(Boolean));
+  return model.components.filter((component) => !parents.has(component.id));
+}
+
 function addSceneLights(scene) {
-  scene.add(new THREE.HemisphereLight(0xbdefff, 0x06121b, 0.55));
+  scene.add(new THREE.HemisphereLight(0xbdefff, 0x06121b, 0.35));
   const key = new THREE.DirectionalLight(COLORS.white, 1.35);
-  key.position.set(3.2, 4.2, 5.2);
+  key.position.set(4, 6, 6);
   key.castShadow = true;
-  key.shadow.mapSize.set(1024, 1024);
+  key.shadow.mapSize.set(1536, 1536);
   key.shadow.camera.near = 0.1;
-  key.shadow.camera.far = 16;
-  key.shadow.bias = -0.0002;
+  key.shadow.camera.far = 100;
+  key.shadow.bias = -0.0001;
   scene.add(key);
-  const rim = new THREE.PointLight(COLORS.cyan, 5, 10);
-  rim.position.set(-2.2, 1.4, -2.6);
-  scene.add(rim);
-  const fill = new THREE.PointLight(COLORS.blue, 2.5, 8);
-  fill.position.set(2.3, -1.3, 3);
+  const fill = new THREE.DirectionalLight(0x9bdcff, 0.7);
+  fill.position.set(-5, 2, 4);
   scene.add(fill);
+  const rim = new THREE.DirectionalLight(COLORS.cyan, 1.1);
+  rim.position.set(-4, 3, -5);
+  scene.add(rim);
   const floor = new THREE.Mesh(
     new THREE.PlaneGeometry(200, 200),
     new THREE.ShadowMaterial({ opacity: 0.18 }),
@@ -120,10 +390,17 @@ function addSceneLights(scene) {
   floor.receiveShadow = true;
   floor.userData.isEnvironment = true;
   scene.add(floor);
+  return { floor, keyLight: key };
 }
 
 function normalizeText(text) {
-  return text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  return text
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim()
+    .replace(/\s+/g, " ");
 }
 
 function createUnavailableCatalog() {
@@ -170,14 +447,16 @@ function disposeInstance(root, disposeGeometry) {
 
 function cloneModelMaterial(material) {
   const clone = material.clone();
-  if (Number.isFinite(clone.emissiveIntensity)) {
-    clone.emissiveIntensity = Math.min(clone.emissiveIntensity, 1.25);
+  if (clone.emissiveMap && Number.isFinite(clone.emissiveIntensity) && clone.emissiveIntensity > 1) {
+    clone.emissiveIntensity = 0.35;
   }
   return clone;
 }
 
 function prepareImportedInstance(model) {
   const importedScene = cloneSkinnedModel(model.importedScene);
+  const instanceNodes = [];
+  importedScene.traverse((node) => instanceNodes.push(node));
   const root = new THREE.Group();
   root.add(importedScene);
   root.updateMatrixWorld(true);
@@ -188,15 +467,15 @@ function prepareImportedInstance(model) {
     throw new Error("O ficheiro GLB não contém uma geometria visível.");
   }
   const center = bounds.getCenter(new THREE.Vector3());
-  root.scale.setScalar(2.7 / maxDimension);
-  root.position.copy(center).multiplyScalar(-root.scale.x);
-  root.userData.boundsSize = size.multiplyScalar(root.scale.x);
+  root.position.copy(center).negate();
+  root.userData.boundsSize = size.clone();
+  root.userData.sourceDimensions = size.clone();
+  root.userData.maxDimension = maxDimension;
   root.updateMatrixWorld(true);
 
   const parts = new Map();
-  const importedParts = importedScene.children;
-  model.components.forEach((component, index) => {
-    const node = importedParts[index];
+  model.components.forEach((component) => {
+    const node = instanceNodes[component.nodeIndex];
     if (!node) return;
     node.userData.componentId = component.id;
     node.userData.restPosition = node.position.clone();
@@ -205,29 +484,13 @@ function prepareImportedInstance(model) {
       .getCenter(new THREE.Vector3());
     const explodeDirection = componentCenter.lengthSq() > 0.0001
       ? componentCenter.normalize()
-      : new THREE.Vector3(Math.cos(index * 2.4), Math.sin(index * 2.4), index % 2 ? 0.5 : -0.5).normalize();
-    node.userData.explodeOffset = explodeDirection.multiplyScalar(0.32 / root.scale.x);
+      : new THREE.Vector3(
+        Math.cos(component.nodeIndex * 2.4),
+        Math.sin(component.nodeIndex * 2.4),
+        component.nodeIndex % 2 ? 0.5 : -0.5,
+      ).normalize();
+    node.userData.explodeOffset = explodeDirection.multiplyScalar(maxDimension * 0.075);
     node.userData.targetPosition = node.userData.restPosition.clone();
-    const materialNames = new Set();
-    node.traverse((child) => {
-      if (!child.isMesh) return;
-      const sourceMaterials = Array.isArray(child.material) ? child.material : [child.material];
-      sourceMaterials.forEach((material) => {
-        if (material.name.trim()) materialNames.add(material.name.trim());
-      });
-    });
-    component.materials = [...materialNames];
-    node.traverse((child) => {
-      if (child.isMesh) {
-        child.userData.componentId = component.id;
-        child.material = Array.isArray(child.material)
-          ? child.material.map(cloneModelMaterial)
-          : cloneModelMaterial(child.material);
-        child.userData.originalMaterial = child.material;
-        child.castShadow = true;
-        child.receiveShadow = true;
-      }
-    });
     parts.set(component.id, node);
   });
   if (parts.size === 0) {
@@ -235,19 +498,22 @@ function prepareImportedInstance(model) {
     importedScene.userData.restPosition = importedScene.position.clone();
     importedScene.userData.explodeOffset = new THREE.Vector3();
     importedScene.userData.targetPosition = importedScene.userData.restPosition.clone();
-    importedScene.traverse((child) => {
-      if (child.isMesh) {
-        child.userData.componentId = "scene";
-        child.material = Array.isArray(child.material)
-          ? child.material.map(cloneModelMaterial)
-          : cloneModelMaterial(child.material);
-        child.userData.originalMaterial = child.material;
-        child.castShadow = true;
-        child.receiveShadow = true;
-      }
-    });
     parts.set("scene", importedScene);
   }
+  importedScene.traverse((node) => {
+    if (!node.isMesh) return;
+    if (!node.userData.componentId) {
+      let parent = node.parent;
+      while (parent && !parent.userData.componentId) parent = parent.parent;
+      if (parent) node.userData.componentId = parent.userData.componentId;
+    }
+    node.material = Array.isArray(node.material)
+      ? node.material.map(cloneModelMaterial)
+      : cloneModelMaterial(node.material);
+    node.userData.originalMaterial = node.material;
+    node.castShadow = true;
+    node.receiveShadow = true;
+  });
   root.userData.animationMixer = model.animations.length
     ? new THREE.AnimationMixer(root)
     : null;
@@ -281,6 +547,11 @@ export function createIntelligenceLab(root) {
     viewerMode: element("#intel-viewer-mode"),
     modelProvenance: element("#intel-model-provenance"),
     selectedMaterials: element("#intel-selected-materials"),
+    referenceMap: element("#intel-reference-map"),
+    technicalSummary: element("#intel-technical-summary"),
+    structureSummary: element("#intel-structure-summary"),
+    fridayAnalysis: element("#intel-friday-analysis"),
+    referenceComponents: element("#intel-reference-components"),
     relatedComponents: element("#intel-related-components"),
     search: element("#intel-model-search"),
     category: element("#intel-category-filter"),
@@ -295,6 +566,10 @@ export function createIntelligenceLab(root) {
     provenanceNote: element("#intel-provenance-note"),
     filterButtons: [...root.querySelectorAll("[data-library-filter]")],
     actionButtons: [...root.querySelectorAll("[data-intel-action]")],
+    cameraButtons: [...root.querySelectorAll('[data-intel-action^="camera-"]')],
+    fullscreenButton: element('[data-intel-action="fullscreen"]'),
+    isolateButton: element("#intel-isolate-component"),
+    restoreButton: element("#intel-restore-components"),
     assistantMessages: element("#intel-assistant-messages"),
     voiceToggle: element("#intel-voice-toggle"),
     assistantForm: element("#intel-assistant-form"),
@@ -338,12 +613,17 @@ export function createIntelligenceLab(root) {
   const recentModels = [];
   const thumbnails = new Map();
   const hiddenComponents = new Set();
+  const expandedComponents = new Set();
+  let environmentFloor = null;
+  let keyLight = null;
+  let activeCameraView = "front";
   const catalog = createUnavailableCatalog();
   const raycaster = new THREE.Raycaster();
   const pointer = new THREE.Vector2();
 
   function createModelLoader(manager) {
     const modelLoader = new GLTFLoader(manager);
+    registerSpecularGlossinessExtension(modelLoader);
     if (dracoLoader) modelLoader.setDRACOLoader(dracoLoader);
     if (ktx2Loader) modelLoader.setKTX2Loader(ktx2Loader);
     modelLoader.setMeshoptDecoder(MeshoptDecoder);
@@ -356,13 +636,13 @@ export function createIntelligenceLab(root) {
       alpha: true,
       antialias: true,
       preserveDrawingBuffer: true,
-      powerPreference: "low-power",
+      powerPreference: "high-performance",
     });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
     renderer.setClearColor(COLORS.background, 0);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 0.88;
+    renderer.toneMappingExposure = 0.82;
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   } catch (error) {
@@ -373,24 +653,24 @@ export function createIntelligenceLab(root) {
   }
 
   scene = new THREE.Scene();
-  addSceneLights(scene);
-  camera = new THREE.PerspectiveCamera(38, 1, 0.1, 80);
+  ({ floor: environmentFloor, keyLight } = addSceneLights(scene));
+  camera = new THREE.PerspectiveCamera(38, 1, 0.001, 1000);
   camera.position.set(0, 0.08, zoomDistance);
   camera.lookAt(0, 0, 0);
   if (renderer) {
     composer = new EffectComposer(renderer);
     composer.addPass(new RenderPass(scene, camera));
     const ambientOcclusion = new SSAOPass(scene, camera, 1, 1);
-    ambientOcclusion.kernelRadius = 8;
+    ambientOcclusion.kernelRadius = 6;
     ambientOcclusion.minDistance = 0.001;
     ambientOcclusion.maxDistance = 0.08;
     composer.addPass(ambientOcclusion);
-    composer.addPass(new UnrealBloomPass(new THREE.Vector2(1, 1), 0.15, 0.45, 0.93));
+    composer.addPass(new UnrealBloomPass(new THREE.Vector2(1, 1), 0.035, 0.25, 0.98));
     composer.addPass(new OutputPass());
     const pmrem = new THREE.PMREMGenerator(renderer);
     const roomEnvironment = new RoomEnvironment();
     scene.environment = pmrem.fromScene(roomEnvironment, 0.04).texture;
-    scene.environmentIntensity = 0.5;
+    scene.environmentIntensity = 0.38;
     roomEnvironment.dispose();
     pmrem.dispose();
     dracoLoader = new DRACOLoader();
@@ -405,9 +685,16 @@ export function createIntelligenceLab(root) {
     controls.dampingFactor = 0.08;
     controls.enablePan = true;
     controls.autoRotate = autoRotate;
-    controls.autoRotateSpeed = 0.8;
+    controls.autoRotateSpeed = 0.55;
     controls.minDistance = 0.15;
-    controls.maxDistance = 40;
+    controls.maxDistance = 1000;
+    controls.addEventListener("start", () => {
+      activeCameraView = null;
+      ui.cameraButtons.forEach((button) => {
+        button.setAttribute("aria-pressed", "false");
+        button.classList.remove("is-active");
+      });
+    });
   }
   ui.rendererStatus.textContent = renderer ? "WEBGL / ATIVO" : "WEBGL INDISPONÍVEL";
 
@@ -415,13 +702,22 @@ export function createIntelligenceLab(root) {
     if (!renderer || !model.importedScene) return null;
     const instance = createInstance(model);
     const previewScene = new THREE.Scene();
-    addSceneLights(previewScene);
+    const previewLighting = addSceneLights(previewScene);
     previewScene.environment = scene.environment;
     previewScene.environmentIntensity = scene.environmentIntensity;
     previewScene.add(instance.root);
-    const previewCamera = new THREE.PerspectiveCamera(39, 4 / 3, 0.1, 80);
-    previewCamera.position.set(0, 0.06, 4.9);
+    const boundsSize = instance.root.userData.boundsSize;
+    const radius = Math.max(boundsSize.length() / 2, 0.001);
+    const previewCamera = new THREE.PerspectiveCamera(39, 4 / 3, radius / 10000, radius * 30);
+    const verticalFov = THREE.MathUtils.degToRad(previewCamera.fov);
+    const horizontalFov = 2 * Math.atan(Math.tan(verticalFov / 2) * previewCamera.aspect);
+    const previewDistance = (radius / Math.sin(Math.min(verticalFov, horizontalFov) / 2)) * 1.18;
+    previewCamera.position.set(0, boundsSize.y * 0.025, previewDistance);
     previewCamera.lookAt(0, 0, 0);
+    previewLighting.floor.position.y = -boundsSize.y / 2 - instance.root.userData.maxDimension * 0.025;
+    previewLighting.floor.scale.setScalar(Math.max(instance.root.userData.maxDimension / 50, 0.01));
+    previewLighting.keyLight.shadow.camera.far = instance.root.userData.maxDimension * 4;
+    previewLighting.keyLight.shadow.camera.updateProjectionMatrix();
     try {
       renderer.setSize(120, 90, false);
       renderer.setClearColor(COLORS.background, 0);
@@ -446,35 +742,12 @@ export function createIntelligenceLab(root) {
         const gltf = await modelLoader.loadAsync(`/models/${encodeURIComponent(entry.fileName)}`);
         if (!gltf.scene) throw new Error("O ficheiro não contém uma cena 3D.");
 
-        const components = gltf.scene.children.map((node, index) => ({
-          id: `local-part-${entry.id}-${index}`,
-          name: node.name.trim() || `OBJETO ${String(index + 1).padStart(2, "0")}`,
-          description: node.name.trim()
-            ? `Nó "${node.name.trim()}" declarado no modelo.`
-            : "Nó sem nome declarado no modelo.",
-          relatedComponents: [],
-        }));
-        if (components.length === 0) {
-          components.push({
-            id: `local-part-${entry.id}-scene`,
-            name: gltf.scene.name.trim() || "CENA 3D",
-            description: "Cena do ficheiro; o modelo não declara componentes separados.",
-            relatedComponents: [],
-          });
-        }
-        const materialNames = new Set();
-        gltf.scene.traverse((node) => {
-          if (!node.isMesh) return;
-          const materials = Array.isArray(node.material) ? node.material : [node.material];
-          materials.forEach((material) => {
-            if (typeof material.name === "string" && material.name.trim()) materialNames.add(material.name.trim());
-          });
-        });
+        const analysis = analyzeModelScene(gltf.scene, gltf.animations ?? []);
 
         Object.assign(catalogEntry, {
-          description: `Modelo local ${entry.fileName}. A ficha apresenta apenas componentes e materiais declarados no ficheiro.`,
-          components,
-          materials: [...materialNames],
+          description: `Modelo local ${entry.fileName}. A análise usa a hierarquia, geometria e materiais efetivamente lidos do ficheiro; as unidades de origem não são verificadas.`,
+          ...analysis,
+          analysis,
           importedScene: gltf.scene,
           animations: gltf.animations ?? [],
           available: true,
@@ -497,14 +770,19 @@ export function createIntelligenceLab(root) {
 
   function setSelectedComponent(componentId) {
     selectedComponent = componentId;
-    ui.componentList.querySelectorAll("[data-select-component]").forEach((button) => {
+    ui.componentList.querySelectorAll(".intel-component").forEach((button) => {
       const isSelected = button.dataset.componentId === componentId;
       button.setAttribute("aria-pressed", String(isSelected));
       button.classList.toggle("is-selected", isSelected);
     });
+    const selectedNode = modelParts.get(componentId);
+    const selectedMeshes = new Set();
+    selectedNode?.traverse((node) => {
+      if (node.isMesh) selectedMeshes.add(node);
+    });
     modelRoot?.traverse((node) => {
       if (!node.isMesh) return;
-      const isSelected = node.userData.componentId === componentId;
+      const isSelected = selectedMeshes.has(node);
       const materials = Array.isArray(node.material) ? node.material : [node.material];
       materials.forEach((material) => {
         if (!material.emissive) return;
@@ -522,23 +800,87 @@ export function createIntelligenceLab(root) {
       const component = selectedModel?.components.find((item) => item.id === componentId);
       if (component) {
         ui.viewerMode.textContent = `DETALHE / ${component.name.toUpperCase()}`;
-        ui.selectedDescription.textContent = `${component.description} Função: ${component.function ?? "não declarada no modelo"}.`;
-        ui.selectedMaterials.textContent = component.materials?.length
-          ? component.materials.join(", ")
-          : "Não declarados no modelo.";
+        ui.selectedDescription.textContent = `${component.description} Tipo: ${component.type.toLowerCase()}; ${component.meshCount} malha(s), ${component.vertices.toLocaleString("pt-PT")} vértices e ${component.triangles.toLocaleString("pt-PT")} triângulos.`;
+        ui.selectedMaterials.textContent = formatMaterials(selectedModel, component.materials);
         ui.relatedComponents.textContent = component.relatedComponents?.length
           ? component.relatedComponents.join(", ")
-          : "Não declarados no modelo.";
+          : component.parentId
+            ? `Elemento filho de ${selectedModel.components.find((item) => item.id === component.parentId)?.name ?? "grupo declarado"}.`
+            : "Sem relações adicionais declaradas no ficheiro.";
       }
     } else {
       ui.viewerMode.textContent = exploded ? "VISTA EXPLODIDA" : viewMode.toUpperCase();
       if (selectedModel) {
         ui.selectedDescription.textContent = selectedModel.description;
-        ui.selectedMaterials.textContent = selectedModel.materials?.length
-          ? selectedModel.materials.join(", ")
-          : "Não declarados no modelo.";
-        ui.relatedComponents.textContent = "Não declarados no modelo.";
+        ui.selectedMaterials.textContent = formatMaterials(selectedModel);
+        ui.relatedComponents.textContent = "Selecione um nó para consultar a relação hierárquica.";
       }
+    }
+    ui.isolateButton.disabled = !componentId;
+    ui.restoreButton.disabled = !selectedModel;
+  }
+
+  function formatMaterials(model, names = null) {
+    const availableMaterials = model.materialDetails ?? [];
+    const selectedMaterials = names?.length
+      ? availableMaterials.filter((material) => names.includes(material.name))
+      : availableMaterials;
+    if (selectedMaterials.length === 0) {
+      return "O ficheiro não declara materiais disponíveis para este modelo ou componente.";
+    }
+    const lines = selectedMaterials.slice(0, 8).map((material) => {
+      const textures = material.textureSlots.length
+        ? `texturas: ${material.textureSlots.join(", ")}`
+        : "sem texturas ligadas";
+      const pbr = [
+        Number.isFinite(material.metalness) ? `metallicidade ${material.metalness.toFixed(2)}` : null,
+        Number.isFinite(material.roughness) ? `rugosidade ${material.roughness.toFixed(2)}` : null,
+        material.emissiveIntensity > 1 ? `emissão de origem ${material.emissiveIntensity.toFixed(2)}` : null,
+      ].filter(Boolean);
+      return `${material.name} (${material.type}; ${textures}${pbr.length ? `; ${pbr.join(", ")}` : ""})`;
+    });
+    if (selectedMaterials.length > lines.length) {
+      lines.push(`e mais ${selectedMaterials.length - lines.length} material(is).`);
+    }
+    return lines.join(" · ");
+  }
+
+  function findReferenceMatch(model, reference) {
+    return model.components.find((component) => {
+      const name = normalizeText(component.name);
+      return reference.aliases.some((alias) => {
+        const normalizedAlias = normalizeText(alias);
+        return ` ${name} `.includes(` ${normalizedAlias} `);
+      });
+    });
+  }
+
+  function renderReferenceComponents() {
+    const references = MODEL_REFERENCE_COMPONENTS[selectedModel?.id] ?? [];
+    ui.referenceComponents.replaceChildren();
+    ui.referenceMap.hidden = references.length === 0;
+    for (const reference of references) {
+      const match = findReferenceMatch(selectedModel, reference);
+      const row = document.createElement("p");
+      row.className = "intel-reference-item";
+      const name = document.createElement("strong");
+      name.textContent = reference.name;
+      const status = document.createElement("span");
+      status.textContent = match ? `IDENTIFICADO: ${match.name}` : "NÃO IDENTIFICADO NO FICHEIRO";
+      row.append(name, status);
+      if (match) {
+        row.tabIndex = 0;
+        row.setAttribute("role", "button");
+        row.setAttribute("aria-label", `Selecionar componente identificado ${match.name}`);
+        row.addEventListener("click", () => setSelectedComponent(match.id));
+        row.addEventListener("keydown", (event) => {
+          if (event.key === "Enter" || event.key === " ") {
+            event.preventDefault();
+            setSelectedComponent(match.id);
+          }
+        });
+      }
+      ui.referenceComponents.append(row);
     }
   }
 
@@ -553,19 +895,25 @@ export function createIntelligenceLab(root) {
       ui.componentList.append(empty);
       return;
     }
-    for (const component of selectedModel.components) {
+    const childrenByParent = new Map();
+    selectedModel.components.forEach((component) => {
+      const siblings = childrenByParent.get(component.parentId) ?? [];
+      siblings.push(component);
+      childrenByParent.set(component.parentId, siblings);
+    });
+
+    function renderBranch(component) {
       const row = document.createElement("div");
       row.className = "intel-component-row";
       const button = document.createElement("button");
       button.type = "button";
       button.className = "intel-component";
-      button.dataset.selectComponent = "";
       button.dataset.componentId = component.id;
       button.setAttribute("aria-pressed", String(component.id === selectedComponent));
       const label = document.createElement("span");
       label.textContent = component.name;
       const description = document.createElement("small");
-      description.textContent = component.description;
+      description.textContent = `${component.type} · ${component.meshCount} malha(s) · ${component.triangles.toLocaleString("pt-PT")} triângulos`;
       button.append(label, description);
       button.addEventListener("click", () => setSelectedComponent(component.id));
       const visibility = document.createElement("button");
@@ -588,8 +936,72 @@ export function createIntelligenceLab(root) {
         renderComponents();
       });
       row.append(button, visibility);
-      ui.componentList.append(row);
+      const branch = document.createElement("div");
+      branch.className = "intel-component-branch";
+      branch.append(row);
+      const children = childrenByParent.get(component.id) ?? [];
+      if (children.length) {
+        const disclosure = document.createElement("details");
+        disclosure.className = "intel-component-children";
+        disclosure.open = component.depth === 0 || expandedComponents.has(component.id);
+        if (disclosure.open) expandedComponents.add(component.id);
+        disclosure.addEventListener("toggle", () => {
+          if (disclosure.open) expandedComponents.add(component.id);
+          else expandedComponents.delete(component.id);
+        });
+        const summary = document.createElement("summary");
+        summary.textContent = `HIERARQUIA · ${children.length} elemento(s)`;
+        const list = document.createElement("div");
+        list.className = "intel-component-list intel-component-nested";
+        children.forEach((child) => list.append(renderBranch(child)));
+        disclosure.append(summary, list);
+        branch.append(disclosure);
+      }
+      return branch;
     }
+    (childrenByParent.get(null) ?? []).forEach((component) => {
+      ui.componentList.append(renderBranch(component));
+    });
+    renderReferenceComponents();
+  }
+
+  function renderModelAnalysis(model) {
+    const analysis = model.analysis;
+    const stats = analysis?.stats;
+    if (!analysis || !stats) {
+      ui.specStatus.textContent = "ANÁLISE INDISPONÍVEL";
+      ui.technicalSummary.textContent = "O ficheiro não forneceu métricas analisáveis.";
+      ui.structureSummary.textContent = "Hierarquia indisponível.";
+      ui.fridayAnalysis.textContent = "Não há dados estruturais suficientes para uma interpretação técnica.";
+      return;
+    }
+
+    ui.specStatus.textContent = `${stats.meshCount} MALHA(S) · ${stats.materialCount} MATERIAL(IS)`;
+    ui.technicalSummary.textContent = formatModelStats(analysis);
+    ui.structureSummary.textContent = [
+      `${stats.objectCount} objetos na hierarquia (${stats.groupCount} grupos e ${stats.meshCount} meshes).`,
+      `${model.components.length} nós com geometria selecionáveis.`,
+      `${stats.skinnedMeshCount} meshes esqueléticas; ${stats.skeletonCount} esqueleto(s), ${stats.boneCount} osso(s).`,
+      stats.animations.length
+        ? `Animações: ${stats.animations.map((animation) => `${animation.name} (${animation.duration.toFixed(2)} s, ${animation.trackCount} canais)`).join("; ")}.`
+        : "Sem animações declaradas.",
+    ].join(" ");
+
+    const meshNames = model.components
+      .filter((component) => component.parentId === null)
+      .map((component) => component.name)
+      .slice(0, 5);
+    const structuralHint = meshNames.length
+      ? `Nós de raiz com geometria: ${meshNames.join(", ")}${model.components.filter((component) => component.parentId === null).length > meshNames.length ? "…" : ""}.`
+      : "O ficheiro não contém nós com geometria selecionáveis.";
+    ui.fridayAnalysis.textContent = `Análise automática do ficheiro: ${stats.meshCount} mesh(es), ${stats.vertices.toLocaleString("pt-PT")} vértices, ${stats.triangles.toLocaleString("pt-PT")} triângulos e ${analysis.materials.length} materiais distintos. ${structuralHint} Funções físicas não são inferidas dos nomes dos nós.`;
+
+    const highEmission = analysis.materialDetails.filter(
+      (material) => material.emissiveIntensity > 1 && material.textureSlots.includes("emissiva"),
+    );
+    ui.provenanceNote.textContent = highEmission.length
+      ? `Texturas e materiais lidos do ficheiro. Emissão alta detetada em ${highEmission.map((material) => material.name).join(", ")}; reduzida apenas na cópia de visualização para evitar sobre-exposição. Unidades do ficheiro não verificadas.`
+      : `Materiais e texturas ligados: ${analysis.stats.textureCount}. Dimensões nas unidades declaradas pelo ficheiro; escala de origem não verificada.`;
   }
 
   function renderAssistantMessage(speaker, message) {
@@ -706,37 +1118,50 @@ export function createIntelligenceLab(root) {
     selectedComponent = null;
     exploded = false;
     hiddenComponents.clear();
+    expandedComponents.clear();
     zoomFactor = 1;
     viewMode = "realistic";
     const instance = createInstance(model);
     modelRoot = instance.root;
     modelParts = instance.parts;
-    const targetScale = modelRoot.scale.clone();
-    const targetPosition = modelRoot.position.clone();
-    modelRoot.scale.multiplyScalar(0.76);
-    modelRoot.position.multiplyScalar(0.76);
-    modelRoot.userData.targetScale = targetScale;
-    modelRoot.userData.targetPosition = targetPosition;
     modelRoot.rotation.set(-0.06, 0, 0);
     if (renderer) scene.add(modelRoot);
+    controls?.target.set(0, 0, 0);
+    const modelSize = modelRoot.userData.boundsSize;
+    const maxDimension = modelRoot.userData.maxDimension;
+    if (environmentFloor && modelSize && maxDimension) {
+      environmentFloor.position.y = -modelSize.y / 2 - maxDimension * 0.025;
+      environmentFloor.scale.setScalar(Math.max(maxDimension / 50, 0.01));
+    }
+    if (keyLight?.shadow?.camera && maxDimension) {
+      const shadowCamera = keyLight.shadow.camera;
+      shadowCamera.left = -maxDimension;
+      shadowCamera.right = maxDimension;
+      shadowCamera.top = maxDimension;
+      shadowCamera.bottom = -maxDimension;
+      shadowCamera.far = maxDimension * 4;
+      shadowCamera.updateProjectionMatrix();
+    }
     ui.rendererFallback.hidden = true;
     ui.actionButtons.forEach((button) => {
       button.disabled = button.dataset.intelAction !== "fullscreen" && !renderer;
     });
     const explodedButton = root.querySelector('[data-intel-action="mode-exploded"]');
-    explodedButton.disabled = modelParts.size < 2;
-    explodedButton.title = modelParts.size < 2
+    const explodableParts = getExplodableComponents(model);
+    explodedButton.disabled = explodableParts.length < 2;
+    explodedButton.title = explodableParts.length < 2
       ? "O modelo não declara componentes separáveis"
       : "Separar visualmente os componentes declarados";
+    root.querySelector('[data-intel-action="mode-technical"]').disabled = !renderer;
     updateCameraFit();
+    setCameraView("front");
 
     ui.viewerTitle.textContent = model.name;
     ui.selectedName.textContent = model.name;
     ui.selectedCategory.textContent = CATEGORIES[model.categoryId] ?? CATEGORIES.imported;
     ui.selectedDescription.textContent = model.description;
     ui.modelProvenance.textContent = model.source;
-    ui.specStatus.textContent = "NÃO FORNECIDAS NO FICHEIRO";
-    ui.provenanceNote.textContent = "Metadados e licença não verificados; propriedades físicas e especificações não são inferidas.";
+    renderModelAnalysis(model);
     renderComponents();
     if (recordRecent) {
       recentModels.splice(recentModels.indexOf(model.id), 1);
@@ -747,7 +1172,7 @@ export function createIntelligenceLab(root) {
     setSelectedComponent(null);
     applyViewMode(viewMode);
     if (announce) {
-      renderAssistantMessage("F.R.I.D.A.Y.", `Modelo local carregado: ${model.name}. A ficha apresenta apenas nomes e materiais declarados no ficheiro; função, licença e especificações não verificadas são indicadas como indisponíveis.`);
+      renderAssistantMessage("F.R.I.D.A.Y.", `Modelo carregado: ${model.name}. ${formatModelStats(model.analysis)} A análise descreve o ficheiro; não infere a função real do objeto.`);
     }
   }
 
@@ -828,7 +1253,7 @@ export function createIntelligenceLab(root) {
   }
 
   function applyViewMode(nextMode) {
-    if (nextMode === "exploded" && modelParts.size < 2) {
+    if (nextMode === "exploded" && getExplodableComponents(selectedModel ?? { components: [] }).length < 2) {
       ui.importStatus.textContent = "Vista explodida indisponível: o modelo não declara componentes separáveis.";
       return;
     }
@@ -866,6 +1291,10 @@ export function createIntelligenceLab(root) {
             material.roughness = 0.62;
             material.emissive?.set(COLORS.blue);
             if (material.emissiveIntensity !== undefined) material.emissiveIntensity = 0.08;
+            material.wireframe = true;
+            material.transparent = true;
+            material.opacity = 0.68;
+            material.depthWrite = false;
           }
           material.needsUpdate = true;
           return material;
@@ -887,8 +1316,15 @@ export function createIntelligenceLab(root) {
   function updateExplodedPositions() {
     if (!modelParts.size) return;
     for (const part of modelParts.values()) {
-      part.userData.targetPosition = part.userData.restPosition.clone()
-        .add(part.userData.explodeOffset.clone().multiplyScalar(exploded ? 1 : 0));
+      part.userData.targetPosition = part.userData.restPosition.clone();
+    }
+    if (exploded && selectedModel) {
+      for (const component of getExplodableComponents(selectedModel)) {
+        const part = modelParts.get(component.id);
+        if (part) {
+          part.userData.targetPosition.add(part.userData.explodeOffset);
+        }
+      }
     }
     ui.viewerMode.textContent = exploded ? "VISTA EXPLODIDA" : viewMode.toUpperCase();
   }
@@ -909,23 +1345,89 @@ export function createIntelligenceLab(root) {
 
   function updateCameraFit() {
     const boundsSize = modelRoot?.userData.boundsSize;
-    if (!boundsSize) return;
-    const halfFovTangent = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
-    const verticalDistance = boundsSize.y / (2 * halfFovTangent);
-    const horizontalDistance = boundsSize.x / (2 * halfFovTangent * camera.aspect);
-    fitDistance = Math.max(verticalDistance, horizontalDistance) * 1.12;
+    if (!boundsSize || boundsSize.lengthSq() === 0) return;
+    const radius = boundsSize.length() / 2;
+    const verticalFov = THREE.MathUtils.degToRad(camera.fov);
+    const horizontalFov = 2 * Math.atan(Math.tan(verticalFov / 2) * camera.aspect);
+    const limitingFov = Math.min(verticalFov, horizontalFov);
+    fitDistance = (radius / Math.sin(limitingFov / 2)) * 1.12;
     zoomDistance = fitDistance * zoomFactor;
-    const direction = camera.position.clone().sub(controls?.target ?? new THREE.Vector3()).normalize();
+    const target = controls?.target ?? new THREE.Vector3();
+    const direction = camera.position.clone().sub(target).normalize();
     if (direction.lengthSq() < 0.001) direction.set(0, 0, 1);
-    camera.position.copy(controls?.target ?? new THREE.Vector3()).addScaledVector(direction, zoomDistance);
-    controls?.target.set(0, 0, 0);
+    camera.position.copy(target).addScaledVector(direction, zoomDistance);
+    if (controls) controls.target.set(0, 0, 0);
+    const maxDimension = modelRoot.userData.maxDimension;
+    camera.near = Math.max(0.001, fitDistance / 10000);
+    camera.far = Math.max(100, fitDistance * 20);
+    camera.updateProjectionMatrix();
+    if (composer?.passes[1] instanceof SSAOPass) {
+      composer.passes[1].minDistance = maxDimension * 0.0005;
+      composer.passes[1].maxDistance = maxDimension * 0.025;
+    }
     if (controls) {
-      controls.minDistance = Math.max(0.08, fitDistance * 0.04);
-      controls.maxDistance = Math.max(40, fitDistance * 10);
+      controls.minDistance = Math.max(fitDistance * 0.015, 0.001);
+      controls.maxDistance = Math.max(100, fitDistance * 20);
       controls.update();
     } else {
       camera.lookAt(0, 0, 0);
     }
+  }
+
+  function setCameraView(view) {
+    const directions = {
+      front: new THREE.Vector3(0, 0, 1),
+      top: new THREE.Vector3(0, 1, 0),
+      side: new THREE.Vector3(-1, 0, 0),
+    };
+    const direction = directions[view];
+    if (!direction) return;
+    activeCameraView = view;
+    camera.up.set(0, 1, 0);
+    if (view === "top") camera.up.set(0, 0, -1);
+    controls?.target.set(0, 0, 0);
+    camera.position.copy(direction).multiplyScalar(zoomDistance || fitDistance || 4.8);
+    camera.lookAt(0, 0, 0);
+    controls?.update();
+    ui.cameraButtons.forEach((button) => {
+      const selected = button.dataset.intelAction === `camera-${view}`;
+      button.setAttribute("aria-pressed", String(selected));
+      button.classList.toggle("is-active", selected);
+    });
+  }
+
+  function restoreComponentVisibility() {
+    modelRoot?.traverse((node) => {
+      node.visible = true;
+    });
+    hiddenComponents.clear();
+    selectedComponent = null;
+    renderComponents();
+    setSelectedComponent(null);
+  }
+
+  function isolateSelectedComponent() {
+    if (!modelRoot || !selectedComponent) return;
+    const selectedNode = modelParts.get(selectedComponent);
+    if (!selectedNode) return;
+
+    const visibleNodes = new Set([modelRoot]);
+    let ancestor = selectedNode;
+    while (ancestor) {
+      visibleNodes.add(ancestor);
+      if (ancestor === modelRoot) break;
+      ancestor = ancestor.parent;
+    }
+    selectedNode.traverse((node) => visibleNodes.add(node));
+    modelRoot.traverse((node) => {
+      node.visible = visibleNodes.has(node);
+    });
+    hiddenComponents.clear();
+    for (const component of selectedModel.components) {
+      if (!modelParts.get(component.id)?.visible) hiddenComponents.add(component.id);
+    }
+    renderComponents();
+    setSelectedComponent(selectedComponent);
   }
 
   function frame(time) {
@@ -935,12 +1437,6 @@ export function createIntelligenceLab(root) {
     lastFrameTime = time;
     resizeRenderer();
     if (modelRoot) {
-      if (modelRoot.userData.targetScale) {
-        modelRoot.scale.lerp(modelRoot.userData.targetScale, Math.min(delta * 3.5, 1));
-      }
-      if (modelRoot.userData.targetPosition) {
-        modelRoot.position.lerp(modelRoot.userData.targetPosition, Math.min(delta * 3.5, 1));
-      }
       const mixer = modelRoot.userData.animationMixer;
       mixer?.update(delta);
       for (const part of modelParts.values()) {
@@ -973,6 +1469,16 @@ export function createIntelligenceLab(root) {
     const model = selectedModel;
     if (!model) return "Não há modelo selecionado. Importe um ficheiro GLB/glTF real para consultar os dados declarados.";
 
+    const reference = (MODEL_REFERENCE_COMPONENTS[model.id] ?? []).find((item) => (
+      [item.name, ...item.aliases].some((alias) => prompt.includes(normalizeText(alias)))
+    ));
+    if (reference) {
+      const match = findReferenceMatch(model, reference);
+      return match
+        ? `${reference.name} corresponde ao nó real "${match.name}" no ficheiro. ${match.description} Geometria associada: ${match.meshCount} malha(s), ${match.vertices.toLocaleString("pt-PT")} vértices e ${match.triangles.toLocaleString("pt-PT")} triângulos.`
+        : `A referência de catálogo inclui "${reference.name}", mas não encontrei um nó com nome correspondente no ficheiro ${model.name}. A presença desta peça não está confirmada e não vou inferi-la.`;
+    }
+
     const component = model.components.find((item) => {
       const label = normalizeText(item.name);
       return label.length > 2 && prompt.includes(label);
@@ -983,8 +1489,10 @@ export function createIntelligenceLab(root) {
         : "não declarados";
       const related = component.relatedComponents?.length
         ? component.relatedComponents.join(", ")
-        : "não declarados";
-      return `${component.name}: ${component.description} Função: ${component.function ?? "não declarada"}. Materiais: ${materials}. Componentes relacionados: ${related}.`;
+        : component.parentId
+          ? `filho de ${model.components.find((item) => item.id === component.parentId)?.name ?? "grupo declarado"}`
+          : "não declarados";
+      return `${component.name}: ${component.description} Tipo: ${component.type.toLowerCase()}. Geometria: ${component.meshCount} malha(s), ${component.vertices.toLocaleString("pt-PT")} vértices e ${component.triangles.toLocaleString("pt-PT")} triângulos. Materiais: ${materials}. Relação: ${related}.`;
     }
     if (/\b(materiais|composicao)\b/.test(prompt)) {
       const componentMaterials = selectedComponent
@@ -992,22 +1500,32 @@ export function createIntelligenceLab(root) {
         : [];
       const materials = componentMaterials.length ? componentMaterials : model.materials ?? [];
       return materials.length
-        ? `Materiais declarados no ficheiro: ${materials.join(", ")}. A composição real não foi verificada.`
+        ? `${formatMaterials(model, componentMaterials.length ? componentMaterials : null)}`
         : "O ficheiro não declara nomes de materiais para este modelo ou componente.";
     }
     if (/\b(componentes|partes|pecas|elementos)\b/.test(prompt)) {
       return model.components.length
-        ? `Componentes declarados para ${model.name}: ${model.components.map((item) => item.name).join(", ")}.`
+        ? `${model.components.length} nós da hierarquia contêm geometria. Os nomes são os declarados no ficheiro; expanda a árvore para os explorar.`
         : "O modelo não declara componentes separados.";
+    }
+    if (/\b(vertices|triangulos|malhas|geometria|poligonos|dimensoes|medidas|escala|especificacoes|especificacao)\b/.test(prompt)) {
+      return formatModelStats(model.analysis);
+    }
+    if (/\b(estrutura|hierarquia|grupos|objetos|animacao|animacoes|esqueleto|ossos)\b/.test(prompt)) {
+      return ui.structureSummary.textContent;
     }
     if (/\b(categoria|tipo|identifica|qual modelo|nome)\b/.test(prompt)) {
       return `${model.name} — categoria ${CATEGORIES[model.categoryId] ?? CATEGORIES.imported}. ${model.description}`;
     }
-    if (/\b(medidas|dimensoes|material|potencia|desempenho|especificacoes|precisao|funciona)\b/.test(prompt)) {
-      return "Não há informação validada sobre medidas, materiais, desempenho ou funcionamento real na ficha deste modelo.";
+    if (/\b(material|potencia|desempenho|precisao|funciona)\b/.test(prompt)) {
+      return "O ficheiro não fornece informação verificada sobre potência, desempenho ou funcionamento real. Posso consultar os materiais e as propriedades PBR registadas na ficha.";
     }
     if (/\b(descreve|descreva|explica|explique|sobre|modelo|objeto)\b/.test(prompt) || prompt.includes("?")) {
-      return `${model.description} Componentes disponíveis: ${model.components.map((item) => item.name).join(", ")}.`;
+      const topLevelComponents = model.components
+        .filter((item) => item.parentId === null)
+        .slice(0, 8)
+        .map((item) => item.name);
+      return `${model.description} Nós com geometria na raiz da hierarquia: ${topLevelComponents.join(", ") || "nenhum identificado"}${model.components.filter((item) => item.parentId === null).length > topLevelComponents.length ? "…" : ""}.`;
     }
     const matchingModel = catalog.find((item) => {
       if (!item.available) return false;
@@ -1053,18 +1571,17 @@ export function createIntelligenceLab(root) {
   ui.actionButtons.forEach((button) => {
     button.addEventListener("click", async () => {
       const { intelAction } = button.dataset;
-      if (intelAction === "zoom-in") zoomFactor = Math.max(0.55, zoomFactor - 0.1);
-      if (intelAction === "zoom-out") zoomFactor = Math.min(2.2, zoomFactor + 0.1);
+      if (intelAction === "zoom-in") zoomFactor = Math.max(0.1, zoomFactor - 0.1);
+      if (intelAction === "zoom-out") zoomFactor = Math.min(6, zoomFactor + 0.1);
       if (intelAction === "zoom-in" || intelAction === "zoom-out") {
         updateCameraFit();
       } else if (intelAction === "reset") {
         zoomFactor = 1;
-        controls?.target.set(0, 0, 0);
-        camera.up.set(0, 1, 0);
-        camera.position.set(0, 0.08, fitDistance || 4.8);
         if (modelRoot) modelRoot.rotation.set(-0.06, 0, 0);
         applyViewMode("realistic");
         updateCameraFit();
+        setCameraView("front");
+        restoreComponentVisibility();
       } else if (intelAction === "rotate") {
         autoRotate = !autoRotate;
         if (controls) controls.autoRotate = autoRotate;
@@ -1074,16 +1591,7 @@ export function createIntelligenceLab(root) {
         const nextMode = intelAction.slice("mode-".length);
         if (selectedModel) applyViewMode(nextMode);
       } else if (intelAction.startsWith("camera-")) {
-        const view = intelAction.slice("camera-".length);
-        const direction = view === "top"
-          ? new THREE.Vector3(0, 1, 0)
-          : view === "side"
-            ? new THREE.Vector3(1, 0, 0)
-            : new THREE.Vector3(0, 0, 1);
-        camera.up.set(0, 1, 0);
-        if (view === "top") camera.up.set(0, 0, -1);
-        camera.position.copy(controls?.target ?? new THREE.Vector3()).addScaledVector(direction, zoomDistance || 4.8);
-        controls?.update();
+        setCameraView(intelAction.slice("camera-".length));
       } else if (intelAction === "fullscreen") {
         try {
           if (document.fullscreenElement === ui.viewport) await document.exitFullscreen();
@@ -1093,6 +1601,15 @@ export function createIntelligenceLab(root) {
         }
       }
     });
+  });
+
+  ui.isolateButton.addEventListener("click", isolateSelectedComponent);
+  ui.restoreButton.addEventListener("click", restoreComponentVisibility);
+  document.addEventListener("fullscreenchange", () => {
+    const fullscreen = document.fullscreenElement === ui.viewport;
+    ui.fullscreenButton.setAttribute("aria-pressed", String(fullscreen));
+    ui.fullscreenButton.classList.toggle("is-active", fullscreen);
+    resizeRenderer();
   });
 
   let clickState = null;
@@ -1176,49 +1693,29 @@ export function createIntelligenceLab(root) {
       }
       if (!gltf.scene) throw new Error("O ficheiro não contém uma cena 3D.");
 
-      const components = gltf.scene.children.map((node, index) => {
+      const analysis = analyzeModelScene(gltf.scene, gltf.animations ?? []);
+      const sourceNodes = [];
+      gltf.scene.traverse((node) => sourceNodes.push(node));
+      for (const component of analysis.components) {
+        const node = sourceNodes[component.nodeIndex];
         const functionText = node.userData.function ?? node.userData.description;
         const declaredRelations = node.userData.relatedComponents ?? node.userData.related_components;
-        return {
-          id: `imported-part-${index}`,
-          name: node.name.trim() || `OBJETO ${String(index + 1).padStart(2, "0")}`,
-          description: node.name.trim()
-            ? `Nó "${node.name.trim()}" declarado no modelo.`
-            : "Nó sem nome declarado no modelo.",
-          function: typeof functionText === "string" && functionText.trim()
-            ? functionText.trim()
-            : undefined,
-          relatedComponents: Array.isArray(declaredRelations)
-            ? declaredRelations.filter((name) => typeof name === "string" && name.trim()).map((name) => name.trim())
-            : [],
-        };
-      });
-      if (components.length === 0) {
-        components.push({
-          id: "scene",
-          name: gltf.scene.name.trim() || "CENA 3D",
-          description: "Cena do ficheiro; o modelo não declara componentes separados.",
-          function: undefined,
-          relatedComponents: [],
-        });
+        if (typeof functionText === "string" && functionText.trim()) {
+          component.function = functionText.trim();
+        }
+        if (Array.isArray(declaredRelations)) {
+          component.relatedComponents = declaredRelations
+            .filter((name) => typeof name === "string" && name.trim())
+            .map((name) => name.trim());
+        }
       }
-      const materialNames = new Set();
-      gltf.scene.traverse((node) => {
-        if (!node.isMesh) return;
-        const materials = Array.isArray(node.material) ? node.material : [node.material];
-        materials.forEach((material) => {
-          if (typeof material.name === "string" && material.name.trim()) {
-            materialNames.add(material.name.trim());
-          }
-        });
-      });
       const importedModel = {
         id: `imported-${Date.now()}-${++importSequence}`,
         name: sourceFile.name.replace(/\.(?:glb|gltf)$/i, "").toUpperCase(),
         categoryId: "imported",
-        description: `Ficheiro ${sourceFile.name} carregado localmente. Só são apresentados metadados declarados; função, licença e especificações não verificadas não são inferidas.`,
-        components,
-        materials: [...materialNames],
+        description: `Ficheiro ${sourceFile.name} carregado localmente. A ficha apresenta a estrutura, geometria e materiais lidos; funções, unidades físicas e especificações não verificadas não são inferidas.`,
+        ...analysis,
+        analysis,
         importedScene: gltf.scene,
         animations: gltf.animations ?? [],
         available: true,

@@ -7084,9 +7084,9 @@ body,
   --intel-white: #eafaff;
   --intel-line: rgba(59, 217, 255, .28);
   --intel-muted: #7599a8;
-  --intel-library-track: minmax(160px, .68fr);
-  --intel-viewer-track: minmax(0, 2.45fr);
-  --intel-analysis-track: minmax(190px, .78fr);
+  --intel-library-track: minmax(0, 1fr);
+  --intel-viewer-track: minmax(0, 1fr);
+  --intel-analysis-track: minmax(0, 1fr);
   position: relative;
   flex: 1 1 0;
   flex-direction: column;
@@ -7567,6 +7567,18 @@ body,
   box-shadow: 0 0 12px rgba(59, 217, 255, .16);
 }
 
+.intel-view-controls button.is-active {
+  border-color: rgba(125, 237, 255, .88);
+  background: rgba(7, 138, 200, .34);
+  color: #eafaff;
+  box-shadow: inset 0 0 8px rgba(59, 217, 255, .16), 0 0 10px rgba(59, 217, 255, .16);
+}
+
+.intel-view-controls button:disabled {
+  cursor: not-allowed;
+  opacity: .45;
+}
+
 .intel-viewer-footer {
   display: flex;
   flex: 0 0 auto;
@@ -7664,6 +7676,10 @@ body,
   margin-top: 5px;
 }
 
+.intel-component-branch {
+  min-width: 0;
+}
+
 .intel-component-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 24px;
@@ -7702,13 +7718,101 @@ body,
 }
 
 .intel-component > span {
+  overflow: hidden;
   font-size: 7px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .intel-component small {
   color: var(--intel-muted);
   font-size: 6px;
   line-height: 1.45;
+}
+
+.intel-component-children {
+  margin: 3px 0 0 8px;
+  border-left: 1px solid rgba(59, 217, 255, .15);
+  padding-left: 6px;
+}
+
+.intel-component-children > summary,
+.intel-reference-map > summary {
+  padding: 3px 0;
+  color: var(--intel-muted);
+  cursor: pointer;
+  font-size: 6px;
+  letter-spacing: .07em;
+}
+
+.intel-component-nested {
+  margin-top: 3px;
+}
+
+.intel-analysis-actions {
+  display: flex;
+  gap: 4px;
+  margin-top: 5px;
+}
+
+.intel-analysis-actions button {
+  flex: 1 1 0;
+  min-width: 0;
+  border: 1px solid rgba(59, 217, 255, .24);
+  padding: 4px;
+  background: rgba(3, 12, 18, .52);
+  color: var(--intel-pale);
+  cursor: pointer;
+  font-family: var(--mono);
+  font-size: 6px;
+  letter-spacing: .04em;
+}
+
+.intel-analysis-actions button:disabled {
+  cursor: not-allowed;
+  opacity: .45;
+}
+
+.intel-analysis-actions button:not(:disabled):hover,
+.intel-analysis-actions button:not(:disabled):focus-visible {
+  border-color: var(--intel-cyan);
+  color: var(--intel-cyan);
+}
+
+.intel-reference-map {
+  margin-top: 6px;
+  border-top: 1px solid rgba(59, 217, 255, .14);
+  padding-top: 3px;
+}
+
+.intel-reference-item {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 3px 0;
+  color: var(--intel-muted);
+  font-size: 6px;
+  line-height: 1.4;
+}
+
+.intel-reference-item[role="button"] {
+  cursor: pointer;
+}
+
+.intel-reference-item[role="button"]:hover,
+.intel-reference-item[role="button"]:focus-visible {
+  color: var(--intel-pale);
+  outline-color: var(--intel-cyan);
+}
+
+.intel-reference-item strong {
+  color: var(--intel-white);
+  font-weight: 500;
+}
+
+.intel-reference-item span {
+  color: var(--intel-cyan);
+  text-align: right;
 }
 
 .intel-spec-note {
@@ -7876,9 +7980,9 @@ body,
 
 @media (max-width: 1100px) {
   .intelligence-lab {
-    --intel-library-track: minmax(140px, .65fr);
-    --intel-viewer-track: minmax(0, 1.45fr);
-    --intel-analysis-track: minmax(170px, .75fr);
+    --intel-library-track: minmax(0, 1fr);
+    --intel-viewer-track: minmax(0, 1fr);
+    --intel-analysis-track: minmax(0, 1fr);
   }
 
   .intel-workspace {
@@ -8435,6 +8539,10 @@ body,
 @media (min-width: 1001px) {
   .app-shell[data-environment="intelligence"] .dashboard {
     grid-template-columns: minmax(0, 3.4fr) minmax(220px, 1fr);
+  }
+
+  .app-shell[data-environment="intelligence"] #intelligence-lab {
+    margin-top: -36px;
   }
 
   .app-shell[data-environment="intelligence"] .left-column {

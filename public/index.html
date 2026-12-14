@@ -293,10 +293,10 @@
                     <button type="button" data-intel-action="zoom-in" aria-label="Aumentar zoom do modelo">+</button>
                     <button type="button" data-intel-action="zoom-out" aria-label="Diminuir zoom do modelo">−</button>
                     <button type="button" data-intel-action="reset" aria-label="Repor vista do modelo">↺</button>
-                    <button type="button" data-intel-action="camera-front" aria-label="Vista frontal">F</button>
-                    <button type="button" data-intel-action="camera-top" aria-label="Vista superior">T</button>
-                    <button type="button" data-intel-action="camera-side" aria-label="Vista lateral">L</button>
-                    <button type="button" data-intel-action="fullscreen" aria-label="Alternar ecrã inteiro">⛶</button>
+                    <button type="button" data-intel-action="camera-front" aria-label="Vista frontal" aria-pressed="true" title="Vista frontal">F</button>
+                    <button type="button" data-intel-action="camera-top" aria-label="Vista superior" aria-pressed="false" title="Vista superior">T</button>
+                    <button type="button" data-intel-action="camera-side" aria-label="Vista lateral esquerda" aria-pressed="false" title="Vista lateral esquerda">L</button>
+                    <button type="button" data-intel-action="fullscreen" aria-label="Alternar ecrã inteiro" aria-pressed="false" title="Alternar ecrã inteiro">⛶</button>
                   </div>
                 </div>
                 <div class="intel-viewer-footer">
@@ -321,17 +321,30 @@
                   <h4 id="intel-selected-name">Nenhum modelo selecionado</h4>
                   <span class="intel-category-tag" id="intel-selected-category">CATÁLOGO</span>
                   <p class="intel-model-description" id="intel-selected-description">Selecione um objeto para consultar a ficha disponível.</p>
-                  <div class="intel-component-heading"><span>COMPONENTES</span><span id="intel-component-count">00</span></div>
+                  <div class="intel-component-heading"><span>HIERARQUIA DE COMPONENTES</span><span id="intel-component-count">00</span></div>
+                  <div class="intel-analysis-actions" role="group" aria-label="Ações sobre os componentes">
+                    <button id="intel-isolate-component" type="button" disabled>ISOLAR SELEÇÃO</button>
+                    <button id="intel-restore-components" type="button" disabled>RESTAURAR MODELO</button>
+                  </div>
                   <div class="intel-component-list" id="intel-component-list"></div>
-                  <div class="intel-component-heading"><span>MATERIAIS DO COMPONENTE</span></div>
+                  <details class="intel-reference-map" id="intel-reference-map" hidden>
+                    <summary>REFERÊNCIAS DO CATÁLOGO · NÃO CONFIRMADAS</summary>
+                    <div id="intel-reference-components"></div>
+                  </details>
+                  <div class="intel-component-heading"><span>MATERIAIS E TEXTURAS</span></div>
                   <p class="intel-model-description" id="intel-selected-materials">Não disponíveis sem um modelo selecionado.</p>
                   <div class="intel-component-heading"><span>COMPONENTES RELACIONADOS</span></div>
                   <p class="intel-model-description" id="intel-related-components">Não disponíveis sem um modelo selecionado.</p>
                   <div class="intel-spec-note">
                     <span>ESPECIFICAÇÕES TÉCNICAS</span>
                     <strong id="intel-spec-status">NÃO DISPONÍVEIS</strong>
-                    <p id="intel-provenance-note">Sem dados técnicos verificados.</p>
+                    <p id="intel-technical-summary">Os dados técnicos serão calculados a partir do ficheiro selecionado.</p>
+                    <p id="intel-provenance-note">As unidades dimensionais e a escala de origem não são verificadas.</p>
                   </div>
+                  <div class="intel-component-heading"><span>ESTRUTURA DO MODELO</span></div>
+                  <p class="intel-model-description" id="intel-structure-summary">Sem estrutura carregada.</p>
+                  <div class="intel-component-heading"><span>ANÁLISE F.R.I.D.A.Y.</span></div>
+                  <p class="intel-model-description" id="intel-friday-analysis">Selecione um modelo para analisar a sua estrutura real.</p>
                 </section>
                 <section class="intel-assistant" aria-labelledby="intel-assistant-title">
                   <div class="intel-panel-heading">
