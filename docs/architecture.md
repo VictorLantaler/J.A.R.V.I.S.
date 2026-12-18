@@ -3,7 +3,7 @@
 ## Runtime principal
 
 - Node.js/Express serve uma única interface de conversa; o painel de sistemas integrado expõe módulos locais sem alternar para a vista holográfica antiga.
-- A interface usa um reactor triangular SVG próprio e adapta a conversa e os cartões de sistemas a ecrãs estreitos.
+- A interface reutiliza o reactor antigo `public/images/arc-reactor.png` e adapta a conversa e os cartões de sistemas a ecrãs estreitos.
 - O Express expõe uma API aditiva de conversas separadas, com mensagens e contexto mantidos apenas na memória do processo. O endpoint legado de chat continua a usar a conversa predefinida.
 - Pesquisa, seleção e criação de conversas refletem apenas esse histórico volátil; não existe persistência nem autenticação multiutilizador no Express.
 - Tema e nome do perfil são preferências locais no navegador. O chat Express não oferece upload de ficheiros.

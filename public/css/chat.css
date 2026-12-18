@@ -597,9 +597,24 @@
 
 .app-shell[data-view="chat"] .chat-entry.assistant {
   display: grid;
+  width: fit-content;
+  max-width: min(780px, 100%);
   grid-template-columns: 30px minmax(0, 1fr);
-  align-self: stretch;
+  align-self: flex-start;
   gap: 0 12px;
+  border: 1px solid var(--chat-line);
+  border-radius: 16px;
+  padding: 11px 14px 11px 10px;
+  background: rgba(255, 255, 255, .018);
+}
+
+.app-shell[data-view="chat"] .chat-entry.assistant .chat-content {
+  width: 100%;
+  max-width: none;
+  border: 0;
+  border-radius: 0;
+  padding: 0;
+  background: transparent;
 }
 
 .app-shell[data-view="chat"] .chat-entry .chat-speaker {
@@ -786,8 +801,13 @@
 }
 
 .app-shell[data-view="chat"] .command-dock {
+  position: relative;
+  bottom: 4px;
   display: block;
   width: min(100%, 780px);
+  height: auto;
+  min-height: 92px;
+  max-height: none;
   flex: 0 0 auto;
   align-self: center;
   margin: 0;
@@ -805,14 +825,16 @@
 .app-shell[data-view="chat"] .command-form {
   display: flex;
   width: 100%;
-  height: auto;
-  min-height: 112px;
+  height: 92px;
+  min-height: 92px;
+  max-height: 92px;
+  box-sizing: border-box;
   flex-direction: column;
   align-items: stretch;
   gap: 7px;
   border: 1px solid rgba(255, 255, 255, .13);
-  border-radius: 24px;
-  padding: 13px 14px 10px 17px;
+  border-radius: 22px;
+  padding: 10px 12px 8px 15px;
   background: var(--chat-surface);
   box-shadow: 0 5px 24px rgba(0, 0, 0, .14);
   transition: border-color .18s ease, box-shadow .18s ease;
@@ -826,8 +848,9 @@
 .app-shell[data-view="chat"] .command-form textarea {
   width: 100%;
   min-width: 0;
-  min-height: 43px;
-  max-height: 220px;
+  height: 34px;
+  min-height: 34px;
+  max-height: 34px;
   flex: 1;
   resize: none;
   border: 0;
@@ -864,13 +887,14 @@
 }
 
 .app-shell[data-view="chat"] .mic-button {
-  width: 33px;
-  height: 33px;
-  flex: 0 0 33px;
-  border-color: transparent;
+  width: 38px;
+  height: 38px;
+  flex: 0 0 38px;
+  border: 1px solid var(--chat-line);
   border-radius: 50%;
-  background: transparent;
+  background: rgba(255, 255, 255, .035);
   color: var(--chat-muted);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .04);
 }
 
 .app-shell[data-view="chat"] .mic-button svg {
@@ -880,16 +904,17 @@
 }
 
 .app-shell[data-view="chat"] .mic-button:hover {
-  border-color: var(--chat-line);
-  background: rgba(255, 255, 255, .07);
+  border-color: rgba(217, 149, 39, .48);
+  background: var(--chat-accent-soft);
   color: var(--chat-text);
-  box-shadow: none;
+  box-shadow: 0 0 14px rgba(217, 149, 39, .08);
 }
 
 .app-shell[data-view="chat"] .mic-button.listening {
   border-color: rgba(223, 105, 105, .52);
-  background: rgba(180, 62, 62, .16);
+  background: rgba(180, 62, 62, .20);
   color: #ff8888;
+  box-shadow: 0 0 16px rgba(223, 105, 105, .12);
 }
 
 .app-shell[data-view="chat"] .voice-status {
@@ -941,23 +966,35 @@
 }
 
 .app-shell[data-view="chat"] .send-button {
-  width: 34px;
-  height: 34px;
-  border: 0;
+  width: 38px;
+  height: 38px;
+  border: 1px solid rgba(255, 228, 170, .38);
   border-radius: 50%;
-  background: var(--chat-accent);
+  background: linear-gradient(145deg, #ffd36a 0%, #d99527 58%, #b97816 100%);
   color: #17130c;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, .42),
+    0 5px 16px rgba(217, 149, 39, .18);
+  transition: transform .16s ease, background .16s ease, box-shadow .16s ease;
 }
 
 .app-shell[data-view="chat"] .send-button svg {
-  width: 16px;
-  height: 16px;
+  width: 17px;
+  height: 17px;
+  stroke-width: 1.8;
   stroke: currentColor;
 }
 
 .app-shell[data-view="chat"] .send-button:hover {
-  background: #efb24d;
-  box-shadow: 0 0 16px rgba(217, 149, 39, .2);
+  background: linear-gradient(145deg, #ffe08a 0%, #e9a93d 58%, #c78620 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, .52),
+    0 7px 20px rgba(217, 149, 39, .28);
+  transform: translateY(-1px);
+}
+
+.app-shell[data-view="chat"] .send-button:active {
+  transform: translateY(0) scale(.96);
 }
 
 .app-shell[data-view="chat"] .send-button:disabled {
@@ -1290,9 +1327,11 @@
   }
 
   .app-shell[data-view="chat"] .command-form {
-    min-height: 104px;
-    border-radius: 19px;
-    padding: 11px 10px 8px 13px;
+    height: 92px;
+    min-height: 92px;
+    max-height: 92px;
+    border-radius: 18px;
+    padding: 9px 9px 7px 12px;
   }
 
   .app-shell[data-view="chat"] .composer-voice-controls {
@@ -1410,7 +1449,7 @@
   .app-shell[data-view="chat"] .chat-entry.assistant::before {
     border: 0;
     border-radius: 0;
-    background: url("/images/jarvis-triangle-reactor.svg") center / contain no-repeat;
+    background: url("/images/arc-reactor.png") center / contain no-repeat;
     box-shadow: none;
     color: transparent;
     content: "";
@@ -1720,4 +1759,71 @@
 
   #app.app-shell[data-view="chat"] .conversation-panel {
     background: var(--chat-bg);
+  }
+
+  .app-shell[data-view="chat"] .fullscreen-hint {
+    display: none;
+  }
+
+  .app-shell:fullscreen,
+  .app-shell[data-view="chat"]:fullscreen {
+    width: 100vw;
+    height: 100vh;
+    height: 100dvh;
+    overflow: hidden;
+    background: var(--chat-bg);
+  }
+
+  .app-shell:fullscreen .dashboard,
+  .app-shell[data-view="chat"]:fullscreen .dashboard {
+    width: 100%;
+    height: calc(100dvh - 64px);
+    min-height: 0;
+    background: var(--chat-bg);
+  }
+
+  .app-shell:fullscreen .conversation-panel,
+  .app-shell[data-view="chat"]:fullscreen .conversation-panel {
+    width: 100%;
+    height: 100%;
+    max-height: none;
+    background: var(--chat-bg);
+  }
+
+  .app-shell:fullscreen .conversation-feed,
+  .app-shell[data-view="chat"]:fullscreen .conversation-feed {
+    width: min(100%, 780px);
+    max-width: 780px;
+  }
+
+  .app-shell:fullscreen .command-dock,
+  .app-shell[data-view="chat"]:fullscreen .command-dock {
+    width: min(100%, 780px);
+    max-width: 780px;
+  }
+
+  @media (max-height: 520px) {
+    .app-shell[data-view="chat"] .conversation-heading {
+      min-height: 38px;
+      flex-basis: 38px;
+    }
+
+    .app-shell[data-view="chat"] .conversation-feed {
+      padding-top: 8px;
+      padding-bottom: 8px;
+    }
+
+    .app-shell[data-view="chat"] .composer-disclaimer {
+      display: none;
+    }
+
+    .app-shell[data-view="chat"] .command-dock {
+      min-height: 92px;
+    }
+
+    .app-shell[data-view="chat"] .command-form {
+      height: 92px;
+      min-height: 92px;
+      max-height: 92px;
+    }
   }

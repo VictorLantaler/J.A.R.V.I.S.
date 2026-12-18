@@ -71,7 +71,7 @@ test("serves the HUD assets and truthful status without secrets", async () => {
       fetch(`${baseUrl}/js/quantum-core.js`),
       fetch(`${baseUrl}/vendor/three/build/three.module.js`),
       fetch(`${baseUrl}/vendor/gsap/index.js`),
-      fetch(`${baseUrl}/images/jarvis-triangle-reactor.svg`),
+      fetch(`${baseUrl}/images/arc-reactor.png`),
       fetch(`${baseUrl}/assets/earth_texture.jpg`),
       fetch(`${baseUrl}/api/status`),
       fetch(`${baseUrl}/api/system/metrics`),
@@ -143,9 +143,9 @@ test("serves the HUD assets and truthful status without secrets", async () => {
     assert.match(page, /class="globe-texture"/);
     assert.doesNotMatch(page, /m12\.2 12\.2/);
     assert.match(page, /reactor-mark brand-symbol/);
-    assert.doesNotMatch(page, /data-view="systems"|data-arc-reactor-mark|arc-reactor\.png/);
-    assert.equal((page.match(/\/images\/jarvis-triangle-reactor\.svg/g) ?? []).length, 4);
-    assert.match(page, /class="jarvis-reactor-image" src="\/images\/jarvis-triangle-reactor\.svg"/);
+    assert.doesNotMatch(page, /data-view="systems"|data-arc-reactor-mark/);
+    assert.equal((page.match(/\/images\/arc-reactor\.png/g) ?? []).length, 4);
+    assert.match(page, /class="jarvis-reactor-image" src="\/images\/arc-reactor\.png"/);
     assert.match(page, /id="systems-close"/);
     assert.match(page, /id="systems-backdrop"/);
     assert.doesNotMatch(page, /friday-reactor/);
@@ -156,10 +156,9 @@ test("serves the HUD assets and truthful status without secrets", async () => {
     assert.equal(atmosphereResponse.status, 200);
     assert.equal(gsapResponse.status, 200);
     assert.equal(triangleLogoResponse.status, 200);
-    assert.match(triangleLogoResponse.headers.get("content-type"), /image\/svg\+xml/);
-    const logo = await triangleLogoResponse.text();
-    assert.match(logo, /<svg[^>]*viewBox="0 0 96 96"/);
-    assert.match(logo, /M48 9 88 81H8L48 9Z/);
+    assert.match(triangleLogoResponse.headers.get("content-type"), /image\/png/);
+    const logo = new Uint8Array(await triangleLogoResponse.arrayBuffer());
+    assert.equal(logo[25], 6, "legacy logo PNG should retain its alpha channel");
     assert.equal(earthTextureResponse.status, 200);
     assert.match(earthTextureResponse.headers.get("content-type"), /image\/jpeg/);
     const earthTexture = new Uint8Array(await earthTextureResponse.arrayBuffer());
@@ -382,6 +381,11 @@ test("serves the HUD assets and truthful status without secrets", async () => {
     assert.match(appScript, /key !== "p"/);
     assert.match(appScript, /const fullscreenTarget = app/);
     assert.match(appScript, /mode: aiMode\.value/);
+    assert.match(appScript, /const inFlightConversationIds = new Set\(\)/);
+    assert.match(appScript, /const requestConversationId = activeConversationId/);
+    assert.match(appScript, /conversationId: requestConversationId/);
+    assert.match(appScript, /activeConversationId === requestConversationId/);
+    assert.match(appScript, /openConversationRequestSequence/);
     assert.match(appScript, /INTERFACE EM ECRÃ INTEIRO · P \/ ESC/);
     assert.match(appScript, /const wasAtBottom = feed\.scrollHeight - feed\.scrollTop <= feed\.clientHeight \+ 1/);
     assert.match(appScript, /void requestWeather\(\)/);
@@ -433,7 +437,14 @@ test("serves the J.A.R.V.I.S. chat workspace and its theme stylesheet", async ()
     assert.match(page, /id="theme-select"/);
     assert.match(page, /id="command-input"[^>]*placeholder="Pergunta qualquer coisa ao J\.A\.R\.V\.I\.S\.\.\."/);
     assert.match(stylesheet, /\.app-shell\[data-view="chat"\]/);
+    assert.match(stylesheet, /#app\.app-shell\[data-view="chat"\] \.conversation-panel/);
     assert.doesNotMatch(stylesheet, /\.app-shell\[data-view="systems"\]/);
+    assert.match(stylesheet, /\.app-shell\[data-view="chat"\] \.chat-entry\.assistant[\s\S]*border-radius:\s*16px/);
+    assert.match(stylesheet, /\.app-shell\[data-view="chat"\] \.chat-entry\.assistant \.chat-content[\s\S]*border:\s*0;[\s\S]*border-radius:\s*0;[\s\S]*padding:\s*0;/);
+    assert.match(stylesheet, /\.app-shell\[data-view="chat"\] \.command-form[\s\S]*min-height:\s*92px/);
+    assert.match(stylesheet, /\.app-shell\[data-view="chat"\] \.fullscreen-hint[\s\S]*display:\s*none/);
+    assert.match(stylesheet, /\.app-shell\[data-view="chat"\] \.mic-button[\s\S]*border-radius:\s*50%/);
+    assert.match(stylesheet, /\.app-shell\[data-view="chat"\] \.send-button[\s\S]*border-radius:\s*50%[\s\S]*linear-gradient/);
     assert.match(stylesheet, /\.conversation-panel\s*\{\s*display:\s*flex;\s*width:\s*100%/);
     assert.match(stylesheet, /#app\.app-shell\[data-view="chat"\] \.conversation-panel\s*\{\s*background:\s*var\(--chat-bg\)/);
     assert.match(stylesheet, /\.app-shell\[data-theme="light"\]/);
@@ -506,8 +517,7 @@ test("serves the isolated F.R.I.D.A.Y. 3D intelligence lab", async () => {
     assert.match(page, /type="importmap"[\s\S]*"three": "\/vendor\/three\/build\/three\.module\.js"/);
     assert.match(page, /INTELIGÊNCIA ARTIFICIAL|F\.R\.I\.D\.A\.Y\./);
     assert.doesNotMatch(page, /<svg class="friday-reactor"/);
-    assert.match(page, /jarvis-triangle-reactor\.svg/);
-    assert.doesNotMatch(appScript, /arc-reactor\.js/);
+    assert.match(page, /\/images\/arc-reactor\.png/);
     assert.match(page, /id="intel-model-search"/);
     assert.match(page, /id="intel-category-filter"/);
     assert.match(page, /id="intel-assistant-form"/);

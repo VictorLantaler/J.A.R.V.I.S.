@@ -74,6 +74,8 @@ const speechQueue = [];
 const sessionCommandHistory = [];
 const conversationList = [];
 let activeConversationId = "default";
+const inFlightConversationIds = new Set();
+let openConversationRequestSequence = 0;
 const taskActionLabels = {
   research_fetch: "PESQUISAR URL",
   system_status: "ESTADO DO SISTEMA",
@@ -340,13 +342,19 @@ function applyProfileName(name, persist = true) {
 }
 
 async function openConversation(conversationId) {
+  const openRequestSequence = ++openConversationRequestSequence;
+  if (conversationId !== activeConversationId) {
+    stopSpeech();
+  }
   try {
     const result = await requestJson(`/api/conversations/${encodeURIComponent(conversationId)}`);
+    if (openRequestSequence !== openConversationRequestSequence) return;
     const conversation = result.conversation;
     if (!conversation || !Array.isArray(conversation.messages)) {
       throw new Error("O servidor não devolveu o conteúdo da conversa.");
     }
     activeConversationId = conversation.id;
+    sendButton.disabled = inFlightConversationIds.has(activeConversationId);
     closeSystemsPanel({ restoreFocus: false });
     storePreference("jarvis-active-conversation", activeConversationId);
     feed.replaceChildren();
@@ -366,6 +374,7 @@ async function openConversation(conversationId) {
     updateSessionIndicators();
     renderSidebarConversations();
   } catch (error) {
+    if (openRequestSequence !== openConversationRequestSequence) return;
     showToast(`Não foi possível abrir a conversa: ${error.message}`);
   }
 }
@@ -736,7 +745,7 @@ function createEmptyState() {
   empty.className = "empty-state";
   const reactor = document.createElement("img");
   reactor.className = "empty-reactor";
-  reactor.src = "/images/jarvis-triangle-reactor.svg";
+  reactor.src = "/images/arc-reactor.png";
   reactor.alt = "";
   reactor.setAttribute("aria-hidden", "true");
   const heading = document.createElement("h1");
@@ -1841,7 +1850,10 @@ async function updateSystemMonitor() {
 
 async function submitCommand(message) {
   const userMessage = message.trim();
-  if (!userMessage || sendButton.disabled) return;
+  if (!userMessage) return;
+  if (inFlightConversationIds.has(activeConversationId)) return;
+  const requestConversationId = activeConversationId;
+  inFlightConversationIds.add(requestConversationId);
   document.querySelector("#recent-command").textContent = userMessage;
   document.querySelector("#recent-event").textContent = "COMANDO RECEBIDO";
   recordSessionCommand(userMessage);
@@ -1861,7 +1873,7 @@ async function submitCommand(message) {
       body: JSON.stringify({
         message: userMessage,
         mode: aiMode.value,
-        conversationId: activeConversationId,
+        conversationId: requestConversationId,
       }),
     });
     const result = await response.json();
@@ -1869,53 +1881,63 @@ async function submitCommand(message) {
     if (typeof result.answer !== "string" || !result.answer.trim()) {
       throw new Error("O serviço de IA retornou uma resposta vazia.");
     }
-    const assistantEntry = addEntry("J.A.R.V.I.S.", result.answer);
+    const isCurrentConversation = activeConversationId === requestConversationId;
+    const assistantEntry = isCurrentConversation
+      ? addEntry("J.A.R.V.I.S.", result.answer)
+      : null;
     try {
       await refreshConversationList();
     } catch (error) {
       showToast(`Resposta recebida, mas o histórico não foi atualizado: ${error.message}`);
     }
-    if (result.pendingConfirmation) {
+    if (result.pendingConfirmation && assistantEntry) {
       addReminderConfirmation(assistantEntry, result.pendingConfirmation);
     }
-    setDiagnostic("network-diagnostic", "ok", "RESPOSTA RECEBIDA");
-    setServerStatus(result.local ? "PROCESSAMENTO LOCAL" : "RESPOSTA RECEBIDA", "ready");
-    pushNotification(
-      result.local ? "COMANDO LOCAL" : "RESPOSTA RECEBIDA",
-      result.local
-        ? "Comando processado localmente, sem modelo de IA; a voz pode ser gerada pelo Fish Audio."
-        : "Solicitação processada nesta sessão.",
-      "normal",
-    );
-    if (result.audioUrl) {
-      setAssistantState("speaking", "Preparando reprodução Fish Audio");
-      setTelemetryActive(true);
-      enqueueSpeech(result.audioUrl);
-    } else if (result.local) {
-      void speakJarvisText(result.answer);
-    } else {
-      const voiceError = result.voiceError || "O servidor não devolveu áudio do Fish Audio.";
-      setVoiceStatus("FISH AUDIO INDISPONÍVEL", "unavailable");
-      setAssistantState("standby");
-      setTelemetryActive(false);
-      showToast(voiceError);
+    if (isCurrentConversation) {
+      setDiagnostic("network-diagnostic", "ok", "RESPOSTA RECEBIDA");
+      setServerStatus(result.local ? "PROCESSAMENTO LOCAL" : "RESPOSTA RECEBIDA", "ready");
+      pushNotification(
+        result.local ? "COMANDO LOCAL" : "RESPOSTA RECEBIDA",
+        result.local
+          ? "Comando processado localmente, sem modelo de IA; a voz pode ser gerada pelo Fish Audio."
+          : "Solicitação processada nesta sessão.",
+        "normal",
+      );
+      if (result.audioUrl) {
+        setAssistantState("speaking", "Preparando reprodução Fish Audio");
+        setTelemetryActive(true);
+        enqueueSpeech(result.audioUrl);
+      } else if (result.local) {
+        void speakJarvisText(result.answer);
+      } else {
+        const voiceError = result.voiceError || "O servidor não devolveu áudio do Fish Audio.";
+        setVoiceStatus("FISH AUDIO INDISPONÍVEL", "unavailable");
+        setAssistantState("standby");
+        setTelemetryActive(false);
+        showToast(voiceError);
+      }
     }
   } catch (error) {
-    addEntry("SISTEMA", error.message, { isError: true });
-    setAssistantState("error");
-    setTelemetryActive(false);
-    setServerStatus("SERVIÇO INDISPONÍVEL", "error");
-    setDiagnostic("network-diagnostic", "error", "REQUISIÇÃO FALHOU");
-    pushNotification("SERVIÇO INDISPONÍVEL", error.message, "error");
-    showToast(error.message);
-    window.setTimeout(() => {
-      if (currentState === "error") setAssistantState("standby");
-    }, 3500);
+    if (activeConversationId === requestConversationId) {
+      addEntry("SISTEMA", error.message, { isError: true });
+      setAssistantState("error");
+      setTelemetryActive(false);
+      setServerStatus("SERVIÇO INDISPONÍVEL", "error");
+      setDiagnostic("network-diagnostic", "error", "REQUISIÇÃO FALHOU");
+      pushNotification("SERVIÇO INDISPONÍVEL", error.message, "error");
+      showToast(error.message);
+      window.setTimeout(() => {
+        if (currentState === "error") setAssistantState("standby");
+      }, 3500);
+    }
   } finally {
+    inFlightConversationIds.delete(requestConversationId);
     thinking.remove();
-    sendButton.disabled = false;
-    commandInput.style.height = "auto";
-    commandInput.focus();
+    sendButton.disabled = inFlightConversationIds.has(activeConversationId);
+    if (activeConversationId === requestConversationId) {
+      commandInput.style.height = "auto";
+      commandInput.focus();
+    }
   }
 }
 
