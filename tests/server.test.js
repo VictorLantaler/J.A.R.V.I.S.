@@ -47,7 +47,6 @@ test("serves the HUD assets and truthful status without secrets", async () => {
       pageResponse,
       styleResponse,
       appResponse,
-      arcReactorResponse,
       roomEnvironmentResponse,
       atmosphereResponse,
       ambientHologramResponse,
@@ -56,7 +55,7 @@ test("serves the HUD assets and truthful status without secrets", async () => {
       retiredQuantumCoreResponse,
       threeResponse,
       gsapResponse,
-      logoResponse,
+      triangleLogoResponse,
       earthTextureResponse,
       statusResponse,
       metricsResponse,
@@ -64,7 +63,6 @@ test("serves the HUD assets and truthful status without secrets", async () => {
       fetch(baseUrl),
       fetch(`${baseUrl}/css/interface.css`),
       fetch(`${baseUrl}/js/app.js`),
-      fetch(`${baseUrl}/js/arc-reactor.js`),
       fetch(`${baseUrl}/vendor/three/examples/jsm/environments/RoomEnvironment.js`),
       fetch(`${baseUrl}/js/interface-atmosphere.js`),
       fetch(`${baseUrl}/js/ambient-hologram.js`),
@@ -73,7 +71,7 @@ test("serves the HUD assets and truthful status without secrets", async () => {
       fetch(`${baseUrl}/js/quantum-core.js`),
       fetch(`${baseUrl}/vendor/three/build/three.module.js`),
       fetch(`${baseUrl}/vendor/gsap/index.js`),
-      fetch(`${baseUrl}/images/arc-reactor.png`),
+      fetch(`${baseUrl}/images/jarvis-triangle-reactor.svg`),
       fetch(`${baseUrl}/assets/earth_texture.jpg`),
       fetch(`${baseUrl}/api/status`),
       fetch(`${baseUrl}/api/system/metrics`),
@@ -128,7 +126,7 @@ test("serves the HUD assets and truthful status without secrets", async () => {
     assert.match(page, /APRENDIZAGEM CONTÍNUA<\/span><strong>NÃO IMPLEMENTADA/);
     assert.match(page, /ANALISADOR DEDICADO<\/span><strong>NÃO CONFIGURADO/);
     assert.match(page, /aria-label="Barra de conversa, comandos e controlo de áudio"/);
-    assert.match(page, /<meta name="theme-color" content="#050505"/);
+    assert.match(page, /<meta name="theme-color" content="#212121"/);
     assert.match(page, /stop-color="#D99527"/);
     assert.match(page, /<div class="core-wrap">[\s\S]*<canvas id="reactor-canvas"/);
     assert.match(page, /<div class="core-wrap">[\s\S]*<div class="core-center-label"/);
@@ -145,22 +143,23 @@ test("serves the HUD assets and truthful status without secrets", async () => {
     assert.match(page, /class="globe-texture"/);
     assert.doesNotMatch(page, /m12\.2 12\.2/);
     assert.match(page, /reactor-mark brand-symbol/);
-    assert.equal((page.match(/data-arc-reactor-mark/g) ?? []).length, 1);
-    assert.equal((page.match(/\/images\/arc-reactor\.png/g) ?? []).length, 2);
-    assert.match(page, /class="jarvis-reactor-image" src="\/images\/arc-reactor\.png"/);
+    assert.doesNotMatch(page, /data-view="systems"|data-arc-reactor-mark|arc-reactor\.png/);
+    assert.equal((page.match(/\/images\/jarvis-triangle-reactor\.svg/g) ?? []).length, 4);
+    assert.match(page, /class="jarvis-reactor-image" src="\/images\/jarvis-triangle-reactor\.svg"/);
+    assert.match(page, /id="systems-close"/);
+    assert.match(page, /id="systems-backdrop"/);
     assert.doesNotMatch(page, /friday-reactor/);
     assert.match(page, /voice-stop-button/);
     assert.doesNotMatch(page, /98\.7|36\.8°C/);
     assert.equal(styleResponse.status, 200);
-    assert.equal(arcReactorResponse.status, 200);
     assert.equal(roomEnvironmentResponse.status, 200);
     assert.equal(atmosphereResponse.status, 200);
     assert.equal(gsapResponse.status, 200);
-    assert.equal(logoResponse.status, 200);
-    assert.match(logoResponse.headers.get("content-type"), /image\/png/);
-    const logo = Buffer.from(await logoResponse.arrayBuffer());
-    assert.equal(logo.subarray(0, 8).toString("hex"), "89504e470d0a1a0a");
-    assert.equal(logo[25], 6, "logo PNG should retain its alpha channel");
+    assert.equal(triangleLogoResponse.status, 200);
+    assert.match(triangleLogoResponse.headers.get("content-type"), /image\/svg\+xml/);
+    const logo = await triangleLogoResponse.text();
+    assert.match(logo, /<svg[^>]*viewBox="0 0 96 96"/);
+    assert.match(logo, /M48 9 88 81H8L48 9Z/);
     assert.equal(earthTextureResponse.status, 200);
     assert.match(earthTextureResponse.headers.get("content-type"), /image\/jpeg/);
     const earthTexture = new Uint8Array(await earthTextureResponse.arrayBuffer());
@@ -168,7 +167,6 @@ test("serves the HUD assets and truthful status without secrets", async () => {
     assert.deepEqual([...earthTexture.slice(0, 3)], [0xff, 0xd8, 0xff]);
     assert.match(gsapResponse.headers.get("content-type"), /javascript/);
     assert.match(styleResponse.headers.get("content-type"), /text\/css/);
-    assert.match(arcReactorResponse.headers.get("content-type"), /javascript/);
     assert.match(roomEnvironmentResponse.headers.get("content-type"), /javascript/);
     const atmosphereScript = await atmosphereResponse.text();
     assert.match(atmosphereScript, /export function createInterfaceAtmosphere/);
@@ -381,8 +379,8 @@ test("serves the HUD assets and truthful status without secrets", async () => {
     assert.match(appScript, /interfaceAtmosphere\?\.setState\(state\)/);
     assert.match(appScript, /interfaceAtmosphere\?\.setEnvironment\(currentEnvironment\)/);
     assert.match(appScript, /TENTAR NOVAMENTE/);
-    assert.match(appScript, /\["f", "p"\]/);
-    assert.match(appScript, /const fullscreenTarget = key === "p" \? app : coreWrap/);
+    assert.match(appScript, /key !== "p"/);
+    assert.match(appScript, /const fullscreenTarget = app/);
     assert.match(appScript, /mode: aiMode\.value/);
     assert.match(appScript, /INTERFACE EM ECRÃ INTEIRO · P \/ ESC/);
     assert.match(appScript, /const wasAtBottom = feed\.scrollHeight - feed\.scrollTop <= feed\.clientHeight \+ 1/);
@@ -418,13 +416,37 @@ test("serves the HUD assets and truthful status without secrets", async () => {
   });
 });
 
+test("serves the J.A.R.V.I.S. chat workspace and its theme stylesheet", async () => {
+  await withServer({ env: TEST_ENV }, async (baseUrl) => {
+    const [pageResponse, stylesheetResponse] = await Promise.all([
+      fetch(baseUrl),
+      fetch(`${baseUrl}/css/chat.css`),
+    ]);
+    assert.equal(pageResponse.status, 200);
+    assert.equal(stylesheetResponse.status, 200);
+    const page = await pageResponse.text();
+    const stylesheet = await stylesheetResponse.text();
+    assert.match(page, /J\.A\.R\.V\.I\.S\./);
+    assert.match(page, /id="new-conversation"/);
+    assert.match(page, /id="sidebar-conversation-list"/);
+    assert.match(page, /id="history-search"/);
+    assert.match(page, /id="theme-select"/);
+    assert.match(page, /id="command-input"[^>]*placeholder="Pergunta qualquer coisa ao J\.A\.R\.V\.I\.S\.\.\."/);
+    assert.match(stylesheet, /\.app-shell\[data-view="chat"\]/);
+    assert.doesNotMatch(stylesheet, /\.app-shell\[data-view="systems"\]/);
+    assert.match(stylesheet, /\.conversation-panel\s*\{\s*display:\s*flex;\s*width:\s*100%/);
+    assert.match(stylesheet, /#app\.app-shell\[data-view="chat"\] \.conversation-panel\s*\{\s*background:\s*var\(--chat-bg\)/);
+    assert.match(stylesheet, /\.app-shell\[data-theme="light"\]/);
+    assert.match(stylesheet, /@media \(max-width: 760px\)/);
+  });
+});
+
 test("serves the isolated F.R.I.D.A.Y. 3D intelligence lab", async () => {
   await withServer({}, async (baseUrl) => {
     const [
       pageResponse,
       styleResponse,
       appResponse,
-      arcReactorResponse,
       labResponse,
       loaderResponse,
       dracoLoaderResponse,
@@ -438,7 +460,6 @@ test("serves the isolated F.R.I.D.A.Y. 3D intelligence lab", async () => {
       fetch(baseUrl),
       fetch(`${baseUrl}/css/interface.css`),
       fetch(`${baseUrl}/js/app.js`),
-      fetch(`${baseUrl}/js/arc-reactor.js`),
       fetch(`${baseUrl}/js/intelligence-lab.js`),
       fetch(`${baseUrl}/vendor/three/examples/jsm/loaders/GLTFLoader.js`),
       fetch(`${baseUrl}/vendor/three/examples/jsm/loaders/DRACOLoader.js`),
@@ -454,7 +475,6 @@ test("serves the isolated F.R.I.D.A.Y. 3D intelligence lab", async () => {
       pageResponse,
       styleResponse,
       appResponse,
-      arcReactorResponse,
       labResponse,
       loaderResponse,
       dracoLoaderResponse,
@@ -476,25 +496,18 @@ test("serves the isolated F.R.I.D.A.Y. 3D intelligence lab", async () => {
       /connect-src 'self' blob: https:\/\/api\.open-meteo\.com/,
     );
 
-    const [page, styles, appScript, arcReactorScript, labScript] = await Promise.all([
+    const [page, styles, appScript, labScript] = await Promise.all([
       pageResponse.text(),
       styleResponse.text(),
       appResponse.text(),
-      arcReactorResponse.text(),
       labResponse.text(),
     ]);
     assert.match(page, /id="intelligence-lab"[^>]*hidden/);
     assert.match(page, /type="importmap"[\s\S]*"three": "\/vendor\/three\/build\/three\.module\.js"/);
     assert.match(page, /INTELIGÊNCIA ARTIFICIAL|F\.R\.I\.D\.A\.Y\./);
-    assert.equal((page.match(/data-arc-reactor-mark/g) ?? []).length, 1);
-    assert.equal((page.match(/\/images\/arc-reactor\.png/g) ?? []).length, 2);
     assert.doesNotMatch(page, /<svg class="friday-reactor"/);
-    assert.match(arcReactorScript, /new THREE\.WebGLRenderer\(\{[\s\S]*alpha:\s*true/);
-    assert.match(arcReactorScript, /new THREE\.TorusGeometry/);
-    assert.match(arcReactorScript, /new THREE\.CylinderGeometry/);
-    assert.match(arcReactorScript, /scene\.environment = environmentMap/);
-    assert.match(arcReactorScript, /model\.setPalette\(PALETTES\[paletteName\]\)/);
-    assert.match(arcReactorScript, /paletteName = app\?\.dataset\.environment === "intelligence" \? "cyan" : "amber"/);
+    assert.match(page, /jarvis-triangle-reactor\.svg/);
+    assert.doesNotMatch(appScript, /arc-reactor\.js/);
     assert.match(page, /id="intel-model-search"/);
     assert.match(page, /id="intel-category-filter"/);
     assert.match(page, /id="intel-assistant-form"/);
@@ -516,7 +529,7 @@ test("serves the isolated F.R.I.D.A.Y. 3D intelligence lab", async () => {
     assert.match(appScript, /const activeBrand = currentEnvironment === "intelligence" \? "friday" : "jarvis"/);
     assert.match(appScript, /brandName\.setAttribute\("aria-hidden", String\(brandName\.dataset\.brandName !== activeBrand\)\)/);
     assert.match(appScript, /brandName\.setAttribute\("aria-label", activeBrand === "friday" \? "F\.R\.I\.D\.A\.Y\." : "J\.A\.R\.V\.I\.S\."\)/);
-    assert.match(appScript, /centerStage\.setAttribute\([\s\S]*"Ambiente de inteligência F\.R\.I\.D\.A\.Y\." : "Núcleo e conversa J\.A\.R\.V\.I\.S\."/);
+    assert.match(appScript, /centerStage\.setAttribute\("aria-label", "Conversa e sistemas J\.A\.R\.V\.I\.S\."\)/);
     assert.match(labScript, /new THREE\.WebGLRenderer/);
     assert.match(labScript, /new THREE\.Raycaster/);
     assert.match(labScript, /new OrbitControls\(camera, ui\.canvas\)/);
@@ -1557,4 +1570,55 @@ test("redacts provider credentials from upstream error details", async () => {
       return true;
     },
   );
+});
+
+test("conversation workspace keeps separate histories and can clear one conversation", async () => {
+  const requests = [];
+  await withServer({
+    env: TEST_ENV,
+    gemini: async (message, history) => {
+      requests.push({ message, history });
+      return `Resposta a ${message}`;
+    },
+    speech: async () => "/api/audio/context-test",
+  }, async (baseUrl) => {
+    const firstCreated = await fetch(`${baseUrl}/api/conversations`, { method: "POST" });
+    const firstConversation = (await firstCreated.json()).conversation;
+    const secondCreated = await fetch(`${baseUrl}/api/conversations`, { method: "POST" });
+    const secondConversation = (await secondCreated.json()).conversation;
+    assert.equal(firstCreated.status, 201);
+    assert.equal(secondCreated.status, 201);
+
+    const send = async (conversationId, message) => fetch(`${baseUrl}/api/chat`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ message, mode: "turbo", conversationId }),
+    });
+
+    const firstResponse = await send(firstConversation.id, "Primeira conversa");
+    assert.equal(firstResponse.status, 200);
+    assert.equal((await firstResponse.json()).conversationId, firstConversation.id);
+    await send(firstConversation.id, "Continua aqui");
+    await send(secondConversation.id, "Outra conversa");
+
+    assert.deepEqual(requests.map(({ history }) => history.length), [0, 2, 0]);
+    const loaded = await fetch(`${baseUrl}/api/conversations/${firstConversation.id}`);
+    const loadedConversation = (await loaded.json()).conversation;
+    assert.equal(loadedConversation.title, "Primeira conversa");
+    assert.deepEqual(
+      loadedConversation.messages.map(({ role }) => role),
+      ["user", "assistant", "user", "assistant"],
+    );
+
+    const cleared = await fetch(
+      `${baseUrl}/api/conversations/${firstConversation.id}/reset`,
+      { method: "POST" },
+    );
+    assert.deepEqual(await cleared.json(), { cleared: true });
+    const afterClear = await fetch(`${baseUrl}/api/conversations/${firstConversation.id}`);
+    assert.deepEqual((await afterClear.json()).conversation.messages, []);
+
+    const missing = await fetch(`${baseUrl}/api/conversations/not-a-conversation`);
+    assert.equal(missing.status, 404);
+  });
 });

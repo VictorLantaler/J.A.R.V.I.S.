@@ -1,11 +1,11 @@
 <!doctype html>
-<html lang="pt-BR">
+<html lang="pt-PT">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#050505" />
+    <meta name="theme-color" content="#212121" />
     <meta name="referrer" content="no-referrer" />
-    <title>J.A.R.V.I.S. — Holographic Command Center</title>
+    <title>J.A.R.V.I.S. — Assistente pessoal</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -13,6 +13,7 @@
       rel="stylesheet"
     />
     <link rel="stylesheet" href="/css/interface.css" />
+    <link rel="stylesheet" href="/css/chat.css" />
     <script type="importmap">
       { "imports": { "three": "/vendor/three/build/three.module.js" } }
     </script>
@@ -25,14 +26,56 @@
       <p>INICIALIZANDO SISTEMAS</p>
     </div>
 
-    <div class="app-shell is-booting" id="app" data-environment="command">
+    <div class="app-shell is-booting" id="app" data-environment="command" data-view="chat">
       <canvas id="interface-atmosphere-canvas" aria-hidden="true"></canvas>
       <canvas id="ambient-canvas" aria-hidden="true"></canvas>
+      <aside class="chat-sidebar" id="chat-sidebar" aria-label="Navegação J.A.R.V.I.S.">
+        <div class="sidebar-brand">
+          <img class="sidebar-reactor-mark" src="/images/jarvis-triangle-reactor.svg" alt="" />
+          <span class="sidebar-brand-name">J.A.R.V.I.S.</span>
+          <button class="sidebar-icon-button sidebar-collapse" id="sidebar-collapse" type="button" aria-label="Recolher barra lateral" aria-controls="chat-sidebar" aria-expanded="true" title="Recolher barra lateral">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v14H4zM9 5v14M14 9l-2 3 2 3"/></svg>
+          </button>
+        </div>
+        <button class="new-conversation-button" id="new-conversation" type="button">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+          <span>Nova conversa</span>
+        </button>
+        <label class="history-search">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 4.5 4.5"/></svg>
+          <span class="sr-only">Pesquisar no histórico</span>
+          <input id="history-search" type="search" placeholder="Pesquisar conversas" autocomplete="off" />
+          <kbd>/</kbd>
+        </label>
+        <div class="sidebar-history-heading"><span>Recentes</span><span class="history-scope">SESSÃO ATUAL</span></div>
+        <div class="sidebar-conversation-list" id="sidebar-conversation-list" aria-live="polite">
+          <p class="sidebar-empty">A carregar conversas…</p>
+        </div>
+        <div class="sidebar-bottom">
+          <button class="sidebar-nav-button" id="view-systems" type="button" aria-expanded="false" aria-controls="dashboard">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4" width="17" height="12" rx="1.5"/><path d="M8 20h8m-4-4v4M7.5 8h3m-3 3h7"/></svg>
+            <span>Painel de sistemas</span>
+          </button>
+          <button class="sidebar-nav-button" id="settings-open" type="button">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7Z"/><path d="m19.4 15 .1.1a1.8 1.8 0 1 1-2.5 2.5l-.1-.1a1.8 1.8 0 0 0-3 .9v.2a1.8 1.8 0 1 1-3.6 0v-.2a1.8 1.8 0 0 0-3-.9l-.1.1a1.8 1.8 0 1 1-2.5-2.5l.1-.1a1.8 1.8 0 0 0-.9-3h-.2a1.8 1.8 0 1 1 0-3.6h.2a1.8 1.8 0 0 0 .9-3l-.1-.1a1.8 1.8 0 1 1 2.5-2.5l.1.1a1.8 1.8 0 0 0 3-.9v-.2a1.8 1.8 0 1 1 3.6 0v.2a1.8 1.8 0 0 0 3 .9l.1-.1a1.8 1.8 0 1 1 2.5 2.5l-.1.1a1.8 1.8 0 0 0 .9 3h.2a1.8 1.8 0 1 1 0 3.6h-.2a1.8 1.8 0 0 0-.9 3Z"/></svg>
+            <span>Definições</span>
+          </button>
+          <button class="sidebar-profile" id="profile-open" type="button" aria-label="Perfil local">
+            <span class="profile-avatar" aria-hidden="true">U</span>
+            <span class="profile-copy"><strong id="profile-display-name">Utilizador</strong><small>Perfil local</small></span>
+            <svg class="profile-more" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></svg>
+          </button>
+        </div>
+      </aside>
+      <button class="sidebar-backdrop" id="sidebar-backdrop" type="button" aria-label="Fechar barra lateral" hidden></button>
+
       <header class="topbar">
+        <button class="sidebar-icon-button mobile-sidebar-toggle" id="sidebar-toggle" type="button" aria-label="Abrir barra lateral" aria-controls="chat-sidebar" aria-expanded="false" title="Abrir barra lateral">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+        </button>
         <div class="brand-lockup">
           <div class="reactor-mark brand-symbol" aria-hidden="true">
-            <img class="jarvis-reactor-image" src="/images/arc-reactor.png" alt="" />
-            <canvas class="arc-reactor-canvas" data-arc-reactor-mark aria-hidden="true"></canvas>
+            <img class="jarvis-reactor-image" src="/images/jarvis-triangle-reactor.svg" alt="" />
           </div>
           <div>
             <p class="brand-name">
@@ -56,7 +99,7 @@
         </div>
       </header>
 
-      <main class="dashboard">
+      <main class="dashboard" id="dashboard">
         <aside class="side-column left-column" aria-label="Informações locais">
           <section class="hud-panel clock-panel" aria-labelledby="clock-heading">
             <div class="panel-heading">
@@ -218,7 +261,24 @@
 
         </aside>
 
-        <section class="center-stage" aria-label="Núcleo e conversa J.A.R.V.I.S.">
+        <section class="center-stage" aria-label="Conversa e sistemas J.A.R.V.I.S.">
+          <div class="systems-panel-heading">
+            <div class="systems-panel-title">
+              <span class="systems-eyebrow">J.A.R.V.I.S. / CONTROLO LOCAL</span>
+              <h1>Painel de sistemas</h1>
+            </div>
+            <div class="systems-panel-actions">
+              <button type="button" class="presentation-speak-button" id="presentation-speak" aria-label="Ouvir o resumo da apresentação" disabled>OUVIR RESUMO</button>
+              <button class="systems-close-button" id="systems-close" type="button" aria-label="Fechar painel de sistemas" title="Fechar painel">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
+              </button>
+            </div>
+          </div>
+          <div class="core-state-row">
+            <div class="state-indicator" id="state-indicator"><i></i><span id="assistant-state" aria-live="polite">STANDBY</span></div>
+            <div class="state-subtitle" id="state-subtitle">Aguardando comando</div>
+            <div class="state-clock" id="uptime-clock">SYS 00:00:00</div>
+          </div>
           <div class="center-meta">
             <div><span class="micro-label">NÚCLEO DE INTELIGÊNCIA</span><span class="meta-value">CORE / 01</span></div>
             <div class="coordinate-readout"><span id="core-coordinates">PROJEÇÃO TRIDIMENSIONAL</span><span aria-hidden="true">●</span></div>
@@ -383,12 +443,6 @@
             <span class="core-gesture-hint">RODA: ZOOM</span>
             <span class="fullscreen-hint" aria-hidden="true">F / ESC</span>
           </div>
-          <div class="core-state-row">
-            <div class="state-indicator" id="state-indicator"><i></i><span id="assistant-state" aria-live="polite">STANDBY</span></div>
-            <div class="state-subtitle" id="state-subtitle">Aguardando comando</div>
-            <div class="state-clock" id="uptime-clock">SYS 00:00:00</div>
-          </div>
-
           <section class="telemetry-strip" aria-label="Visualizações decorativas de atividade">
             <div class="telemetry-heading">
               <span>ATIVIDADE DA INTERFACE</span>
@@ -398,34 +452,52 @@
             <div class="telemetry-bottom"><span>FLUXO NEURAL — INDICADOR VISUAL</span><span id="telemetry-level">NOMINAL</span></div>
           </section>
 
-          <section class="conversation-panel" aria-label="Histórico de conversa">
-            <div class="conversation-heading"><span>REGISTRO DE SESSÃO</span><span id="message-count">00 / VOLÁTIL</span><button class="clear-session" id="clear-conversation" type="button">LIMPAR</button></div>
+          <section class="conversation-panel" aria-label="Conversa com J.A.R.V.I.S.">
+            <div class="conversation-heading">
+              <span class="conversation-title">J.A.R.V.I.S.</span>
+              <span class="conversation-session-status"><i aria-hidden="true"></i> SESSÃO LOCAL</span>
+              <span class="sr-only" id="message-count">00 / VOLÁTIL</span>
+              <button class="clear-session" id="clear-conversation" type="button" title="Limpar a conversa atual">LIMPAR</button>
+            </div>
             <div class="conversation-feed" id="conversation-feed" aria-live="polite">
-              <p class="empty-state"><span class="empty-cross">+</span> Canal seguro local preparado. Envie uma mensagem para iniciar.</p>
+              <div class="empty-state">
+                <img class="empty-reactor" src="/images/jarvis-triangle-reactor.svg" alt="" />
+                <h1>Em que posso ajudar?</h1>
+                <p>Sou o J.A.R.V.I.S. Faça uma pergunta ou escolha um ponto de partida.</p>
+                <div class="prompt-suggestions">
+                  <button type="button" data-prompt="Explica-me um conceito de forma simples."><span>↗</span> Explicar um conceito</button>
+                  <button type="button" data-prompt="Ajuda-me a resolver este problema passo a passo."><span>⌘</span> Resolver um problema</button>
+                  <button type="button" data-prompt="Ajuda-me a escrever ou rever um texto."><span>✎</span> Escrever ou rever</button>
+                  <button type="button" data-prompt="Ajuda-me a analisar este código."><span>{ }</span> Analisar código</button>
+                </div>
+              </div>
             </div>
             <section class="command-dock" aria-label="Barra de conversa, comandos e controlo de áudio">
-              <div class="voice-status" id="voice-status-label"><span class="voice-led"></span><span id="voice-status-text">A INICIAR VOZ</span></div>
-              <button class="mic-button" id="microphone-button" type="button" aria-label="Iniciar reconhecimento de voz" aria-pressed="false" title="Falar um comando">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3h8v11H8zM5 11v1a7 7 0 0 0 14 0v-1M12 19v2m-4 0h8"/></svg>
-              </button>
-              <label class="sr-only" for="ai-mode">Modo de processamento</label>
-              <select class="ai-mode-select" id="ai-mode" title="Modo de processamento">
-                <option value="turbo">TURBO</option>
-                <option value="full-intelligence">FULL</option>
-              </select>
               <form class="command-form" id="command-form">
-                <label class="sr-only" for="command-input">Digite um comando</label>
-                <span class="command-prefix" aria-hidden="true">&gt;</span>
-                <input id="command-input" name="message" maxlength="4000" autocomplete="off" placeholder="DIGITE UM COMANDO..." required />
-                <span class="input-hint">ENTER ↵</span>
-                <button class="send-button" id="send-button" type="submit" aria-label="Enviar comando" title="Enviar comando">
-                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12 20 4l-5 16-3-7-8-1Z"/><path d="m12 13 8-9"/></svg>
-                </button>
+                <label class="sr-only" for="command-input">Mensagem para o J.A.R.V.I.S.</label>
+                <textarea id="command-input" name="message" maxlength="4000" rows="1" autocomplete="off" placeholder="Pergunta qualquer coisa ao J.A.R.V.I.S..." required></textarea>
+                <div class="composer-controls">
+                  <div class="composer-voice-controls">
+                    <button class="mic-button" id="microphone-button" type="button" aria-label="Iniciar reconhecimento de voz" aria-pressed="false" title="Falar um comando">
+                      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3h8v11H8zM5 11v1a7 7 0 0 0 14 0v-1M12 19v2m-4 0h8"/></svg>
+                    </button>
+                    <div class="voice-status" id="voice-status-label"><span class="voice-led"></span><span id="voice-status-text">A INICIAR VOZ</span></div>
+                    <button class="voice-stop-button" id="voice-stop-button" type="button" disabled>PARAR ÁUDIO</button>
+                  </div>
+                  <div class="composer-send-controls">
+                    <label class="sr-only" for="ai-mode">Modo de processamento</label>
+                    <select class="ai-mode-select" id="ai-mode" title="Modo de processamento">
+                      <option value="turbo">TURBO</option>
+                      <option value="full-intelligence">FULL</option>
+                    </select>
+                    <button class="send-button" id="send-button" type="submit" aria-label="Enviar mensagem" title="Enviar mensagem">
+                      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12 20 4l-5 16-3-7-8-1Z"/><path d="m12 13 8-9"/></svg>
+                    </button>
+                  </div>
+                </div>
               </form>
-              <button class="voice-stop-button" id="voice-stop-button" type="button" disabled>
-                PARAR ÁUDIO
-              </button>
             </section>
+            <p class="composer-disclaimer">O J.A.R.V.I.S. pode cometer erros. Confirma informações importantes.</p>
           </section>
         </section>
 
@@ -436,7 +508,7 @@
               <h2 id="identity-heading">IDENTIFICAÇÃO</h2>
               <span class="panel-live">ACTIVE</span>
             </div>
-            <div class="identity-lockup"><div class="reactor-mark identity-glyph" aria-hidden="true"><img class="jarvis-reactor-image" src="/images/arc-reactor.png" alt="" /></div><div><h3>J.A.R.V.I.S.</h3><p>ASSISTENTE PESSOAL</p></div></div>
+            <div class="identity-lockup"><div class="reactor-mark identity-glyph" aria-hidden="true"><img class="jarvis-reactor-image" src="/images/jarvis-triangle-reactor.svg" alt="" /></div><div><h3>J.A.R.V.I.S.</h3><p>ASSISTENTE PESSOAL</p></div></div>
             <div class="panel-rule"></div>
             <div class="data-line"><span>BUILD</span><strong>0.3.0 / HOLOGRAPHIC</strong></div>
             <div class="data-line"><span>IDIOMA</span><strong>PT-BR</strong></div>
@@ -630,8 +702,8 @@
             <div class="data-line"><span>ERROS</span><strong id="automation-errors">N/D</strong></div>
           </section>
         </aside>
-
       </main>
+      <button class="systems-backdrop" id="systems-backdrop" type="button" aria-label="Fechar painel de sistemas" hidden></button>
 
       <div class="privacy-modal" id="privacy-modal" hidden>
         <button class="modal-backdrop" type="button" data-close-privacy aria-label="Fechar informações de privacidade"></button>
@@ -643,11 +715,33 @@
             <li>No modo TURBO, a mensagem vai em paralelo aos provedores configurados, incluindo Ollama local; no modo FULL, as respostas são sintetizadas pela OpenAI.</li>
             <li>As respostas faladas são sintetizadas localmente pelo navegador; o texto de voz não é enviado a um serviço externo.</li>
             <li>O reconhecimento de voz do navegador converte fala em texto no serviço do navegador; o comando transcrito só então é enviado ao modo de IA selecionado.</li>
-            <li>Conversas e áudio ficam apenas na memória durante a sessão. Lembretes confirmados são guardados localmente em data/reminders.json e permanecem após reiniciar; ainda não são criptografados.</li>
+            <li>O histórico de conversas e os áudios de resposta ficam na memória do servidor enquanto este estiver em execução; o tema e o nome do perfil ficam no armazenamento local deste navegador. Lembretes confirmados são guardados localmente em data/reminders.json e permanecem após reiniciar; ainda não são criptografados.</li>
             <li>A previsão do tempo só é consultada após você autorizar a localização; coordenadas são enviadas ao Open-Meteo.</li>
             <li>Chaves de API ficam no servidor, nunca são enviadas ao navegador. Não compartilhe o link do Codespace.</li>
           </ul>
           <button class="dialog-action" type="button" data-close-privacy>ENTENDI</button>
+        </section>
+      </div>
+
+      <div class="settings-modal" id="settings-modal" hidden>
+        <button class="settings-backdrop" type="button" data-close-settings aria-label="Fechar definições"></button>
+        <section class="settings-dialog" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+          <button class="modal-close" type="button" data-close-settings aria-label="Fechar definições">×</button>
+          <span class="eyebrow">PREFERÊNCIAS LOCAIS</span>
+          <h2 id="settings-title">Definições</h2>
+          <label class="settings-field" for="theme-select">
+            <span><strong>Aparência</strong><small>Escolhe o tema da interface.</small></span>
+            <select id="theme-select">
+              <option value="dark">Escuro</option>
+              <option value="light">Claro</option>
+            </select>
+          </label>
+          <label class="settings-field profile-field" for="profile-name">
+            <span><strong>Nome do perfil</strong><small>Visível apenas nesta interface local.</small></span>
+            <input id="profile-name" type="text" maxlength="32" autocomplete="nickname" value="Utilizador" />
+          </label>
+          <p class="settings-note">O tema e o nome são guardados neste navegador. O histórico de conversas permanece apenas na memória do servidor enquanto este estiver em execução.</p>
+          <button class="dialog-action" id="settings-save" type="button">GUARDAR PREFERÊNCIAS</button>
         </section>
       </div>
 

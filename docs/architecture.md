@@ -2,7 +2,11 @@
 
 ## Runtime principal
 
-- Node.js/Express serve o dashboard HUD e mantém os fluxos atuais de chat, voz e Fish Audio.
+- Node.js/Express serve uma única interface de conversa; o painel de sistemas integrado expõe módulos locais sem alternar para a vista holográfica antiga.
+- A interface usa um reactor triangular SVG próprio e adapta a conversa e os cartões de sistemas a ecrãs estreitos.
+- O Express expõe uma API aditiva de conversas separadas, com mensagens e contexto mantidos apenas na memória do processo. O endpoint legado de chat continua a usar a conversa predefinida.
+- Pesquisa, seleção e criação de conversas refletem apenas esse histórico volátil; não existe persistência nem autenticação multiutilizador no Express.
+- Tema e nome do perfil são preferências locais no navegador. O chat Express não oferece upload de ficheiros.
 - FastAPI é um backend paralelo que expõe contratos REST equivalentes e permite migração gradual.
 - O Express pode encaminhar alguns endpoints ao FastAPI através de `JARVIS_FASTAPI_URL`.
 - Quando o encaminhamento falha, o Express mantém o comportamento local como fallback.
@@ -21,7 +25,7 @@
 
 ## Persistência
 
-O SQLite padrão é `data/jarvis.sqlite3`. O diretório `data/` é ignorado pelo Git. Conversas, memórias, tarefas de automação e auditoria usam o mesmo banco nesta fase.
+O SQLite padrão do backend FastAPI é `data/jarvis.sqlite3`. O diretório `data/` é ignorado pelo Git. Conversas, memórias, tarefas de automação e auditoria desse backend usam o mesmo banco nesta fase. O histórico de conversa mantido pelo Express é independente e volátil; não é sincronizado com o SQLite.
 
 ## Limites
 

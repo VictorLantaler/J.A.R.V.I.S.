@@ -1,6 +1,5 @@
 import { gsap } from "/vendor/gsap/index.js";
 import { createAmbientHologram } from "./ambient-hologram.js";
-import { createArcReactorMark } from "./arc-reactor.js";
 import { createInterfaceAtmosphere } from "./interface-atmosphere.js";
 import { createIntelligenceLab } from "./intelligence-lab.js";
 import { createPrecisionReactor } from "./precision-reactor.js";
@@ -11,6 +10,14 @@ const commandForm = document.querySelector("#command-form");
 const commandInput = document.querySelector("#command-input");
 const aiMode = document.querySelector("#ai-mode");
 const sendButton = document.querySelector("#send-button");
+const sidebarConversationList = document.querySelector("#sidebar-conversation-list");
+const systemsButton = document.querySelector("#view-systems");
+const systemsBackdrop = document.querySelector("#systems-backdrop");
+const systemsCloseButton = document.querySelector("#systems-close");
+const historySearch = document.querySelector("#history-search");
+const settingsModal = document.querySelector("#settings-modal");
+const themeSelect = document.querySelector("#theme-select");
+const profileNameInput = document.querySelector("#profile-name");
 const microphoneButton = document.querySelector("#microphone-button");
 const voiceStatus = document.querySelector("#voice-status-label");
 const voiceStatusText = document.querySelector("#voice-status-text");
@@ -65,6 +72,8 @@ let speechStartTimer = null;
 let presentationBriefing = "";
 const speechQueue = [];
 const sessionCommandHistory = [];
+const conversationList = [];
+let activeConversationId = "default";
 const taskActionLabels = {
   research_fetch: "PESQUISAR URL",
   system_status: "ESTADO DO SISTEMA",
@@ -235,6 +244,196 @@ function recordSessionCommand(command) {
   renderCommandHistory();
 }
 
+async function requestJson(url, options = {}) {
+  const response = await fetch(url, { cache: "no-store", ...options });
+  let body;
+  try {
+    body = await response.json();
+  } catch {
+    throw new Error("O servidor devolveu uma resposta inválida.");
+  }
+  if (!response.ok) {
+    const detail = typeof body?.detail === "string" ? body.detail : body?.detail?.message;
+    throw new Error(body?.error || detail || `Falha HTTP ${response.status}`);
+  }
+  return body;
+}
+
+function renderSidebarConversations() {
+  const search = historySearch.value.trim().toLocaleLowerCase("pt-PT");
+  const visible = conversationList
+    .filter((conversation) => conversation.messageCount > 0)
+    .filter((conversation) => (
+      !search
+      || `${conversation.title} ${conversation.preview}`.toLocaleLowerCase("pt-PT").includes(search)
+    ));
+  sidebarConversationList.replaceChildren();
+  if (!visible.length) {
+    const empty = document.createElement("p");
+    empty.className = "sidebar-empty";
+    empty.textContent = search
+      ? "Não foram encontradas conversas."
+      : "As conversas desta sessão aparecerão aqui.";
+    sidebarConversationList.append(empty);
+    return;
+  }
+  for (const conversation of visible) {
+    const item = document.createElement("button");
+    item.className = "sidebar-conversation-item";
+    item.type = "button";
+    item.setAttribute("aria-current", conversation.id === activeConversationId ? "page" : "false");
+    item.title = conversation.title;
+    const title = document.createElement("strong");
+    title.textContent = conversation.title;
+    const preview = document.createElement("span");
+    preview.textContent = conversation.preview;
+    item.append(title, preview);
+    item.addEventListener("click", () => {
+      void openConversation(conversation.id);
+      setSidebarOpen(false);
+    });
+    sidebarConversationList.append(item);
+  }
+}
+
+async function refreshConversationList() {
+  const result = await requestJson("/api/conversations");
+  if (!Array.isArray(result.conversations)) {
+    throw new Error("O servidor não devolveu a lista de conversas.");
+  }
+  conversationList.splice(0, conversationList.length, ...result.conversations);
+  renderSidebarConversations();
+}
+
+function storePreference(key, value) {
+  try {
+    window.localStorage.setItem(key, value);
+  } catch (error) {
+    showToast(`Não foi possível guardar a preferência neste navegador: ${error.message}`);
+  }
+}
+
+function readPreference(key) {
+  try {
+    return window.localStorage.getItem(key);
+  } catch (error) {
+    showToast(`Não foi possível ler as preferências deste navegador: ${error.message}`);
+    return null;
+  }
+}
+
+function applyTheme(theme, persist = true) {
+  const selectedTheme = theme === "light" ? "light" : "dark";
+  app.dataset.theme = selectedTheme;
+  themeSelect.value = selectedTheme;
+  document.querySelector('meta[name="theme-color"]').content =
+    selectedTheme === "light" ? "#f8f8f7" : "#212121";
+  if (persist) storePreference("jarvis-theme", selectedTheme);
+}
+
+function applyProfileName(name, persist = true) {
+  const normalizedName = name.trim().slice(0, 32) || "Utilizador";
+  document.querySelector("#profile-display-name").textContent = normalizedName;
+  document.querySelector(".profile-avatar").textContent = Array.from(normalizedName)[0].toLocaleUpperCase("pt-PT");
+  profileNameInput.value = normalizedName;
+  if (persist) storePreference("jarvis-profile-name", normalizedName);
+}
+
+async function openConversation(conversationId) {
+  try {
+    const result = await requestJson(`/api/conversations/${encodeURIComponent(conversationId)}`);
+    const conversation = result.conversation;
+    if (!conversation || !Array.isArray(conversation.messages)) {
+      throw new Error("O servidor não devolveu o conteúdo da conversa.");
+    }
+    activeConversationId = conversation.id;
+    closeSystemsPanel({ restoreFocus: false });
+    storePreference("jarvis-active-conversation", activeConversationId);
+    feed.replaceChildren();
+    messageCount = 0;
+    sessionCommandHistory.length = 0;
+    for (const message of conversation.messages) {
+      if (!["user", "assistant"].includes(message.role) || typeof message.content !== "string") {
+        continue;
+      }
+      if (message.role === "user") recordSessionCommand(message.content);
+      addEntry(message.role === "user" ? "VOCÊ" : "J.A.R.V.I.S.", message.content);
+    }
+    if (!conversation.messages.length) {
+      feed.append(createEmptyState());
+    }
+    feed.scrollTop = feed.scrollHeight;
+    updateSessionIndicators();
+    renderSidebarConversations();
+  } catch (error) {
+    showToast(`Não foi possível abrir a conversa: ${error.message}`);
+  }
+}
+
+async function initializeConversationWorkspace() {
+  applyTheme(readPreference("jarvis-theme") || "dark", false);
+  applyProfileName(readPreference("jarvis-profile-name") || "Utilizador", false);
+  try {
+    await refreshConversationList();
+    const savedId = readPreference("jarvis-active-conversation");
+    const active = conversationList.find((conversation) => conversation.id === savedId)
+      || conversationList.find((conversation) => conversation.messageCount > 0)
+      || conversationList.find((conversation) => conversation.id === "default");
+    if (active) await openConversation(active.id);
+  } catch (error) {
+    sidebarConversationList.replaceChildren();
+    const unavailable = document.createElement("p");
+    unavailable.className = "sidebar-empty";
+    unavailable.textContent = "Não foi possível carregar o histórico.";
+    sidebarConversationList.append(unavailable);
+    showToast(`Histórico indisponível: ${error.message}`);
+  }
+}
+
+async function startNewConversation() {
+  try {
+    closeSystemsPanel({ restoreFocus: false });
+    const result = await requestJson("/api/conversations", { method: "POST" });
+    if (typeof result.conversation?.id !== "string") {
+      throw new Error("O servidor não confirmou a criação da conversa.");
+    }
+    await refreshConversationList();
+    await openConversation(result.conversation.id);
+    commandInput.focus();
+  } catch (error) {
+    showToast(`Não foi possível iniciar uma conversa: ${error.message}`);
+  }
+}
+
+function openSystemsPanel() {
+  app.dataset.systemsOpen = "true";
+  systemsBackdrop.hidden = false;
+  systemsButton.setAttribute("aria-expanded", "true");
+  setSidebarOpen(false);
+  systemsCloseButton.focus();
+}
+
+function closeSystemsPanel({ restoreFocus = true } = {}) {
+  app.dataset.systemsOpen = "false";
+  systemsBackdrop.hidden = true;
+  systemsButton.setAttribute("aria-expanded", "false");
+  if (restoreFocus) {
+    const focusTarget = window.matchMedia("(max-width: 760px)").matches
+      ? document.querySelector("#sidebar-toggle")
+      : systemsButton;
+    focusTarget.focus();
+  }
+}
+
+function setSidebarOpen(isOpen) {
+  app.classList.toggle("sidebar-open", isOpen);
+  document.querySelector("#sidebar-backdrop").hidden = !isOpen;
+  const toggle = document.querySelector("#sidebar-toggle");
+  toggle.setAttribute("aria-expanded", String(isOpen));
+  toggle.setAttribute("aria-label", isOpen ? "Fechar barra lateral" : "Abrir barra lateral");
+  toggle.title = isOpen ? "Fechar barra lateral" : "Abrir barra lateral";
+}
+
 function renderEnvironmentPanels({ animate = true } = {}) {
   const visiblePanels = new Set(ENVIRONMENT_PANELS[currentEnvironment]);
   if (notificationsOpen) visiblePanels.add("notifications-panel");
@@ -242,10 +441,7 @@ function renderEnvironmentPanels({ animate = true } = {}) {
   app.dataset.environment = currentEnvironment;
   const activeBrand = currentEnvironment === "intelligence" ? "friday" : "jarvis";
   brandName.setAttribute("aria-label", activeBrand === "friday" ? "F.R.I.D.A.Y." : "J.A.R.V.I.S.");
-  centerStage.setAttribute(
-    "aria-label",
-    activeBrand === "friday" ? "Ambiente de inteligência F.R.I.D.A.Y." : "Núcleo e conversa J.A.R.V.I.S.",
-  );
+  centerStage.setAttribute("aria-label", "Conversa e sistemas J.A.R.V.I.S.");
   brandNames.forEach((brandName) => {
     brandName.setAttribute("aria-hidden", String(brandName.dataset.brandName !== activeBrand));
   });
@@ -375,8 +571,14 @@ function selectEnvironmentFromCommand(command) {
     { environment: "navigation", pattern: /\b(navegacao|mapa|mapas|rota|localizacao)\b/ },
   ];
   const intent = environmentIntents.find(({ pattern }) => pattern.test(normalized));
-  if (intent) switchEnvironment(intent.environment);
-  if (/\b(notificacoes|avisos)\b/.test(normalized)) setNotificationsOpen(true);
+  if (intent) {
+    openSystemsPanel();
+    switchEnvironment(intent.environment);
+  }
+  if (/\b(notificacoes|avisos)\b/.test(normalized)) {
+    openSystemsPanel();
+    setNotificationsOpen(true);
+  }
 }
 
 function updateClock() {
@@ -529,6 +731,154 @@ function pushNotification(title, message, kind = "normal") {
   notificationToggleCount.textContent = String(notificationTotal).padStart(2, "0");
 }
 
+function createEmptyState() {
+  const empty = document.createElement("div");
+  empty.className = "empty-state";
+  const reactor = document.createElement("img");
+  reactor.className = "empty-reactor";
+  reactor.src = "/images/jarvis-triangle-reactor.svg";
+  reactor.alt = "";
+  reactor.setAttribute("aria-hidden", "true");
+  const heading = document.createElement("h1");
+  heading.textContent = "Em que posso ajudar?";
+  const description = document.createElement("p");
+  description.textContent = "Sou o J.A.R.V.I.S. Faça uma pergunta ou escolha um ponto de partida.";
+  const suggestions = document.createElement("div");
+  suggestions.className = "prompt-suggestions";
+  const prompts = [
+    ["↗", "Explicar um conceito", "Explica-me um conceito de forma simples."],
+    ["⌘", "Resolver um problema", "Ajuda-me a resolver este problema passo a passo."],
+    ["✎", "Escrever ou rever", "Ajuda-me a escrever ou rever um texto."],
+    ["{ }", "Analisar código", "Ajuda-me a analisar este código."],
+  ];
+  for (const [icon, label, prompt] of prompts) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.dataset.prompt = prompt;
+    const marker = document.createElement("span");
+    marker.textContent = icon;
+    button.append(marker, document.createTextNode(` ${label}`));
+    suggestions.append(button);
+  }
+  empty.append(reactor, heading, description, suggestions);
+  return empty;
+}
+
+function appendInlineFormatting(container, text) {
+  const formatting = /(`[^`]+`|\*\*[^*]+\*\*|__[^_]+__|\*[^*]+\*|_[^_]+_)/g;
+  let cursor = 0;
+  for (const match of text.matchAll(formatting)) {
+    const index = match.index ?? 0;
+    if (index > cursor) container.append(document.createTextNode(text.slice(cursor, index)));
+    const token = match[0];
+    const isDouble = token.startsWith("**") || token.startsWith("__");
+    const value = token.slice(isDouble ? 2 : 1, -(isDouble ? 2 : 1));
+    const element = token.startsWith("`")
+      ? document.createElement("code")
+      : isDouble
+        ? document.createElement("strong")
+        : document.createElement("em");
+    element.textContent = value;
+    container.append(element);
+    cursor = index + token.length;
+  }
+  if (cursor < text.length) container.append(document.createTextNode(text.slice(cursor)));
+}
+
+function renderFormattedMessage(container, text) {
+  const lines = text.replace(/\r\n/g, "\n").split("\n");
+  let index = 0;
+  while (index < lines.length) {
+    const line = lines[index];
+    if (!line.trim()) {
+      index += 1;
+      continue;
+    }
+
+    const fence = line.match(/^```([\w+-]*)\s*$/);
+    if (fence) {
+      const codeLines = [];
+      index += 1;
+      while (index < lines.length && !/^```\s*$/.test(lines[index])) {
+        codeLines.push(lines[index]);
+        index += 1;
+      }
+      if (index < lines.length) index += 1;
+      const pre = document.createElement("pre");
+      const code = document.createElement("code");
+      if (fence[1]) code.dataset.language = fence[1];
+      code.textContent = codeLines.join("\n");
+      const copyButton = document.createElement("button");
+      copyButton.className = "code-copy-button";
+      copyButton.type = "button";
+      copyButton.textContent = "Copiar código";
+      copyButton.addEventListener("click", () => void copyText(code.textContent, copyButton));
+      pre.append(copyButton, code);
+      container.append(pre);
+      continue;
+    }
+
+    const heading = line.match(/^(#{1,3})\s+(.+)$/);
+    if (heading) {
+      const element = document.createElement(heading[1].length === 1 ? "h2" : "h3");
+      appendInlineFormatting(element, heading[2]);
+      container.append(element);
+      index += 1;
+      continue;
+    }
+
+    const listMatch = line.match(/^\s*(?:[-*]\s+|\d+\.\s+)/);
+    if (listMatch) {
+      const ordered = /^\s*\d+\.\s+/.test(line);
+      const list = document.createElement(ordered ? "ol" : "ul");
+      while (index < lines.length) {
+        const itemMatch = lines[index].match(/^\s*(?:[-*]\s+|\d+\.\s+)(.+)$/);
+        if (!itemMatch || /^\s*\d+\.\s+/.test(lines[index]) !== ordered) break;
+        const item = document.createElement("li");
+        appendInlineFormatting(item, itemMatch[1]);
+        list.append(item);
+        index += 1;
+      }
+      container.append(list);
+      continue;
+    }
+
+    const paragraphLines = [];
+    while (
+      index < lines.length
+      && lines[index].trim()
+      && !/^```/.test(lines[index])
+      && !/^#{1,3}\s+/.test(lines[index])
+      && !/^\s*(?:[-*]\s+|\d+\.\s+)/.test(lines[index])
+    ) {
+      paragraphLines.push(lines[index]);
+      index += 1;
+    }
+    const paragraph = document.createElement("p");
+    paragraphLines.forEach((paragraphLine, lineIndex) => {
+      if (lineIndex) paragraph.append(document.createElement("br"));
+      appendInlineFormatting(paragraph, paragraphLine);
+    });
+    container.append(paragraph);
+  }
+}
+
+async function copyText(text, button) {
+  try {
+    if (!navigator.clipboard?.writeText) {
+      throw new Error("A cópia não é suportada neste navegador.");
+    }
+    await navigator.clipboard.writeText(text);
+    const previousLabel = button.textContent;
+    button.textContent = "Copiado";
+    window.setTimeout(() => {
+      if (button.isConnected) button.textContent = previousLabel;
+    }, 1400);
+  } catch (error) {
+    showToast(`Não foi possível copiar o texto: ${error.message}`);
+  }
+}
+
 function addEntry(speaker, text, { isError = false } = {}) {
   const empty = feed.querySelector(".empty-state");
   empty?.remove();
@@ -538,14 +888,28 @@ function addEntry(speaker, text, { isError = false } = {}) {
   const label = document.createElement("span");
   label.className = "chat-speaker";
   label.textContent = isError ? "AVISO DO SISTEMA" : speaker;
-  const content = document.createElement("p");
-  content.textContent = text;
+  const content = document.createElement("div");
+  content.className = "chat-content";
+  if (isUser || isError) content.textContent = text;
+  else renderFormattedMessage(content, text);
   const timestamp = document.createElement("time");
   timestamp.textContent = new Intl.DateTimeFormat("pt-BR", {
     hour: "2-digit",
     minute: "2-digit",
   }).format(new Date());
   entry.append(label, content, timestamp);
+  if (!isUser && !isError) {
+    const actions = document.createElement("div");
+    actions.className = "message-actions";
+    const copyButton = document.createElement("button");
+    copyButton.className = "message-action-button";
+    copyButton.type = "button";
+    copyButton.textContent = "Copiar resposta";
+    copyButton.setAttribute("aria-label", "Copiar resposta do J.A.R.V.I.S.");
+    copyButton.addEventListener("click", () => void copyText(text, copyButton));
+    actions.append(copyButton);
+    entry.append(actions);
+  }
 
   appendConversationEntry(entry);
   if (!isError) {
@@ -1494,7 +1858,11 @@ async function submitCommand(message) {
     const response = await fetch("/api/chat", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ message: userMessage, mode: aiMode.value }),
+      body: JSON.stringify({
+        message: userMessage,
+        mode: aiMode.value,
+        conversationId: activeConversationId,
+      }),
     });
     const result = await response.json();
     if (!response.ok) throw new Error(result.error || `Falha HTTP ${response.status}`);
@@ -1502,6 +1870,11 @@ async function submitCommand(message) {
       throw new Error("O serviço de IA retornou uma resposta vazia.");
     }
     const assistantEntry = addEntry("J.A.R.V.I.S.", result.answer);
+    try {
+      await refreshConversationList();
+    } catch (error) {
+      showToast(`Resposta recebida, mas o histórico não foi atualizado: ${error.message}`);
+    }
     if (result.pendingConfirmation) {
       addReminderConfirmation(assistantEntry, result.pendingConfirmation);
     }
@@ -1541,6 +1914,7 @@ async function submitCommand(message) {
   } finally {
     thinking.remove();
     sendButton.disabled = false;
+    commandInput.style.height = "auto";
     commandInput.focus();
   }
 }
@@ -1795,6 +2169,12 @@ function setupPrivacyDialog() {
   });
   closeButtons.forEach((button) => button.addEventListener("click", closeDialog));
   document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && app.dataset.systemsOpen === "true") {
+      closeSystemsPanel();
+    }
+  });
+
+  document.addEventListener("keydown", (event) => {
     if (event.key === "Escape" && !privacyModal.hidden) closeDialog();
   });
 }
@@ -1811,15 +2191,6 @@ function initializeBootSequence() {
 
 function initializePrecisionReactor() {
   let coreStarted = false;
-  document.querySelectorAll("[data-arc-reactor-mark]").forEach((canvas) => {
-    try {
-      createArcReactorMark(canvas);
-    } catch (error) {
-      canvas.hidden = true;
-      console.error("Não foi possível iniciar o Arc Reactor 3D.", error);
-      showToast(`Arc Reactor indisponível: ${error.message}`);
-    }
-  });
   try {
     interfaceAtmosphere = createInterfaceAtmosphere(atmosphereCanvas);
     interfaceAtmosphere.setState(currentState);
@@ -1850,6 +2221,94 @@ function initializePrecisionReactor() {
 commandForm.addEventListener("submit", (event) => {
   event.preventDefault();
   void submitCommand(commandInput.value);
+});
+
+commandInput.addEventListener("input", () => {
+  commandInput.style.height = "auto";
+  commandInput.style.height = `${Math.min(commandInput.scrollHeight, 220)}px`;
+});
+
+commandInput.addEventListener("keydown", (event) => {
+  if (event.key !== "Enter" || event.shiftKey || event.isComposing) return;
+  event.preventDefault();
+  commandForm.requestSubmit();
+});
+
+feed.addEventListener("click", (event) => {
+  const promptButton = event.target.closest("[data-prompt]");
+  if (!(promptButton instanceof HTMLButtonElement)) return;
+  commandInput.value = promptButton.dataset.prompt || "";
+  commandInput.dispatchEvent(new Event("input", { bubbles: true }));
+  commandInput.focus();
+});
+
+historySearch.addEventListener("input", renderSidebarConversations);
+document.querySelector("#new-conversation").addEventListener("click", () => {
+  void startNewConversation();
+});
+document.querySelector("#sidebar-collapse").addEventListener("click", (event) => {
+  const expanded = app.dataset.sidebarCollapsed !== "true";
+  app.dataset.sidebarCollapsed = String(expanded);
+  event.currentTarget.setAttribute("aria-expanded", String(!expanded));
+  event.currentTarget.setAttribute(
+    "aria-label",
+    expanded ? "Expandir barra lateral" : "Recolher barra lateral",
+  );
+  event.currentTarget.title = expanded ? "Expandir barra lateral" : "Recolher barra lateral";
+});
+document.querySelector("#sidebar-toggle").addEventListener("click", () => {
+  setSidebarOpen(true);
+});
+document.querySelector("#sidebar-backdrop").addEventListener("click", () => {
+  setSidebarOpen(false);
+});
+systemsButton.addEventListener("click", () => {
+  if (app.dataset.systemsOpen === "true") {
+    closeSystemsPanel();
+  } else {
+    openSystemsPanel();
+  }
+});
+systemsCloseButton.addEventListener("click", () => closeSystemsPanel());
+systemsBackdrop.addEventListener("click", () => closeSystemsPanel());
+const openSettings = (focusProfile = false) => {
+  settingsModal.hidden = false;
+  (focusProfile ? profileNameInput : themeSelect).focus();
+};
+document.querySelector("#settings-open").addEventListener("click", () => openSettings());
+document.querySelector("#profile-open").addEventListener("click", () => openSettings(true));
+document.querySelectorAll("[data-close-settings]").forEach((button) => {
+  button.addEventListener("click", () => {
+    settingsModal.hidden = true;
+    document.querySelector("#settings-open").focus();
+  });
+});
+settingsModal.addEventListener("keydown", (event) => {
+  if (event.key === "Escape") {
+    settingsModal.hidden = true;
+    document.querySelector("#settings-open").focus();
+  }
+});
+themeSelect.addEventListener("change", () => applyTheme(themeSelect.value));
+document.querySelector("#settings-save").addEventListener("click", () => {
+  const name = profileNameInput.value.trim();
+  if (!name) {
+    showToast("Introduz um nome para o perfil local.");
+    profileNameInput.focus();
+    return;
+  }
+  applyProfileName(name);
+  settingsModal.hidden = true;
+  document.querySelector("#profile-open").focus();
+});
+
+document.addEventListener("keydown", (event) => {
+  const target = event.target;
+  const isEditing = target instanceof HTMLElement
+    && (target.isContentEditable || target.matches("input, textarea, select"));
+  if (event.key !== "/" || event.metaKey || event.ctrlKey || event.altKey || isEditing) return;
+  event.preventDefault();
+  historySearch.focus();
 });
 
 microphoneButton.addEventListener("click", () => {
@@ -1897,21 +2356,18 @@ presentationSpeakButton.addEventListener("click", speakPresentationBriefing);
 
 document.addEventListener("keydown", (event) => {
   const key = event.key.toLowerCase();
-  if (!["f", "p"].includes(key) || event.repeat || event.altKey || event.ctrlKey || event.metaKey) return;
+  if (key !== "p" || event.repeat || event.altKey || event.ctrlKey || event.metaKey) return;
   const target = event.target;
   if (
     target instanceof HTMLElement
     && (target.isContentEditable || target.matches("input, textarea, select"))
   ) return;
-  const coreWrap = document.querySelector(".core-wrap");
-  const fullscreenTarget = key === "p" ? app : coreWrap;
+  const fullscreenTarget = app;
   if (!fullscreenTarget) return;
   event.preventDefault();
   let fullscreenRequest;
   if (document.fullscreenElement === fullscreenTarget) {
     fullscreenRequest = document.exitFullscreen();
-  } else if (key === "p" && document.fullscreenElement === coreWrap) {
-    fullscreenRequest = document.exitFullscreen().then(() => app.requestFullscreen?.());
   } else {
     fullscreenRequest = fullscreenTarget.requestFullscreen?.();
   }
@@ -1926,35 +2382,22 @@ document.addEventListener("keydown", (event) => {
 
 document.addEventListener("fullscreenchange", () => {
   const fullscreenElement = document.fullscreenElement;
-  const isCoreFullscreen = fullscreenElement === document.querySelector(".core-wrap");
   const isAppFullscreen = fullscreenElement === app;
   document.querySelector("#core-coordinates").textContent =
-    isCoreFullscreen
-      ? "NÚCLEO EM ECRÃ INTEIRO · F / ESC"
-      : isAppFullscreen
-        ? "INTERFACE EM ECRÃ INTEIRO · P / ESC"
-        : "PROJEÇÃO TRIDIMENSIONAL";
-  document.querySelector(".fullscreen-hint").textContent =
-    isAppFullscreen ? "P / ESC" : "F / ESC";
+    isAppFullscreen ? "INTERFACE EM ECRÃ INTEIRO · P / ESC" : "PROJEÇÃO TRIDIMENSIONAL";
+  document.querySelector(".fullscreen-hint").textContent = "P / ESC";
 });
 
 document.querySelector("#clear-conversation").addEventListener("click", async () => {
   try {
-    const response = await fetch("/api/reset", { method: "POST" });
-    if (!response.ok) throw new Error("Servidor não confirmou a limpeza da conversa.");
+    await requestJson(`/api/conversations/${encodeURIComponent(activeConversationId)}/reset`, {
+      method: "POST",
+    });
     stopSpeech();
-    feed.replaceChildren();
-    const empty = document.createElement("p");
-    empty.className = "empty-state";
-    empty.textContent = "Contexto apagado da memória desta sessão.";
-    feed.append(empty);
-    messageCount = 0;
-    document.querySelector("#message-count").textContent = "00 / VOLÁTIL";
     document.querySelector("#recent-command").textContent = "NENHUM";
     document.querySelector("#recent-event").textContent = "CONTEXTO LIMPO";
-    sessionCommandHistory.length = 0;
-    renderCommandHistory();
-    updateSessionIndicators();
+    await refreshConversationList();
+    await openConversation(activeConversationId);
     pushNotification("CONTEXTO LIMPO", "Histórico apagado da memória da sessão.");
   } catch (error) {
     showToast(error.message);
@@ -1976,6 +2419,7 @@ window.setInterval(() => {
   }
 }, 15 * 60 * 1000);
 setupPrivacyDialog();
+void initializeConversationWorkspace();
 initializeBootSequence();
 void loadSystemStatus();
 void updateSystemMonitor();

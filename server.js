@@ -23,7 +23,6 @@ const REQUEST_TIMEOUT_MS = 60_000;
 const SYSTEM_INSTRUCTION =
   "Você é J.A.R.V.I.S., um assistente pessoal prestativo. Responda em português brasileiro, com clareza e concisão. Não afirme que executou ações fora das capacidades disponíveis.";
 
-const conversation = [];
 const audioCache = new Map();
 
 export class ProviderError extends Error {
@@ -240,7 +239,64 @@ export function createApp({
   const reminderStore = new ReminderStore(reminderStorePath);
   const pendingReminders = new Map();
   const pendingReminderTtlMs = 10 * 60 * 1000;
+  const conversations = new Map();
+  const defaultConversation = {
+    id: "default",
+    title: "Conversa atual",
+    createdAt: clock().toISOString(),
+    updatedAt: clock().toISOString(),
+    history: [],
+    messages: [],
+  };
+  conversations.set(defaultConversation.id, defaultConversation);
   let previousCpuTimes = null;
+
+  function createConversation() {
+    const now = clock().toISOString();
+    const conversation = {
+      id: crypto.randomUUID(),
+      title: "Nova conversa",
+      createdAt: now,
+      updatedAt: now,
+      history: [],
+      messages: [],
+    };
+    conversations.set(conversation.id, conversation);
+    return conversation;
+  }
+
+  function recordConversationTurn(conversation, prompt, answer, { addToContext = false } = {}) {
+    const now = clock().toISOString();
+    conversation.messages.push(
+      { role: "user", content: prompt, createdAt: now },
+      { role: "assistant", content: answer, createdAt: now },
+    );
+    if (addToContext) {
+      conversation.history.push(
+        { role: "user", parts: [{ text: prompt }] },
+        { role: "model", parts: [{ text: answer }] },
+      );
+      if (conversation.history.length > MAX_CONTEXT_MESSAGES) {
+        conversation.history.splice(0, conversation.history.length - MAX_CONTEXT_MESSAGES);
+      }
+    }
+    if (conversation.title === "Nova conversa" || conversation.title === "Conversa atual") {
+      conversation.title = prompt.length > 56 ? `${prompt.slice(0, 53).trimEnd()}…` : prompt;
+    }
+    conversation.updatedAt = now;
+  }
+
+  function describeConversation(conversation) {
+    return {
+      id: conversation.id,
+      title: conversation.title,
+      createdAt: conversation.createdAt,
+      updatedAt: conversation.updatedAt,
+      preview: conversation.messages.at(-1)?.content ?? "",
+      messageCount: conversation.messages.length,
+    };
+  }
+
   const readCpuUsage = () => {
     const currentCpuTimes = os.cpus().map(({ times }) => times);
     if (!previousCpuTimes || previousCpuTimes.length !== currentCpuTimes.length) {
@@ -273,6 +329,44 @@ export function createApp({
     next();
   });
   app.use(express.json({ limit: "16kb", strict: true }));
+
+  app.get("/api/conversations", (_request, response) => {
+    const items = [...conversations.values()]
+      .sort((left, right) => right.updatedAt.localeCompare(left.updatedAt))
+      .map(describeConversation);
+    response.json({ conversations: items });
+  });
+
+  app.post("/api/conversations", (_request, response) => {
+    response.status(201).json({ conversation: describeConversation(createConversation()) });
+  });
+
+  app.get("/api/conversations/:id", (request, response) => {
+    const conversation = conversations.get(request.params.id);
+    if (!conversation) {
+      response.status(404).json({ error: "Conversa não encontrada." });
+      return;
+    }
+    response.json({
+      conversation: {
+        ...describeConversation(conversation),
+        messages: conversation.messages,
+      },
+    });
+  });
+
+  app.post("/api/conversations/:id/reset", (request, response) => {
+    const conversation = conversations.get(request.params.id);
+    if (!conversation) {
+      response.status(404).json({ error: "Conversa não encontrada." });
+      return;
+    }
+    conversation.history.length = 0;
+    conversation.messages.length = 0;
+    conversation.title = conversation.id === "default" ? "Conversa atual" : "Nova conversa";
+    conversation.updatedAt = clock().toISOString();
+    response.json({ cleared: true });
+  });
 
   app.get("/api/reminders", (_request, response, next) => {
     try {
@@ -561,7 +655,10 @@ export function createApp({
   });
 
   app.post("/api/reset", async (_request, response, next) => {
-    conversation.length = 0;
+    defaultConversation.history.length = 0;
+    defaultConversation.messages.length = 0;
+    defaultConversation.title = "Conversa atual";
+    defaultConversation.updatedAt = clock().toISOString();
     audioCache.clear();
     if (fastapiUrl) {
       try {
@@ -584,7 +681,7 @@ export function createApp({
 
   app.post("/api/chat", async (request, response, next) => {
     try {
-      const { message, mode: requestedMode } = request.body ?? {};
+      const { message, mode: requestedMode, conversationId } = request.body ?? {};
       if (typeof message !== "string" || !message.trim()) {
         response.status(400).json({ error: "Digite uma mensagem antes de enviar." });
         return;
@@ -596,6 +693,15 @@ export function createApp({
       const mode = requestedMode ?? "turbo";
       if (!["turbo", "full-intelligence"].includes(mode)) {
         response.status(400).json({ error: "Modo inválido. Use turbo ou full-intelligence." });
+        return;
+      }
+      if (conversationId !== undefined && typeof conversationId !== "string") {
+        response.status(400).json({ error: "O identificador da conversa é inválido." });
+        return;
+      }
+      const conversation = conversations.get(conversationId || defaultConversation.id);
+      if (!conversation) {
+        response.status(404).json({ error: "Conversa não encontrada." });
         return;
       }
       const prompt = message.trim();
@@ -610,7 +716,13 @@ export function createApp({
               `${index + 1}. ${reminder.text} — ${formatReminderDate(reminder.dueAt)}`
             )).join("\n")}`
             : "Não tens lembretes pendentes.";
-          response.json({ answer, local: true, state: "standby" });
+          recordConversationTurn(conversation, prompt, answer);
+          response.json({
+            answer,
+            local: true,
+            state: "standby",
+            ...(conversationId ? { conversationId: conversation.id } : {}),
+          });
           return;
         }
         if (localCommand.type === "remove") {
@@ -619,10 +731,13 @@ export function createApp({
             .sort((left, right) => Date.parse(left.dueAt) - Date.parse(right.dueAt));
           const reminder = reminders[localCommand.index - 1];
           if (!reminder) {
+            const answer = `Não há um lembrete pendente com o número ${localCommand.index}. Diz “lista lembretes” para consultar os números.`;
+            recordConversationTurn(conversation, prompt, answer);
             response.json({
-              answer: `Não há um lembrete pendente com o número ${localCommand.index}. Diz “lista lembretes” para consultar os números.`,
+              answer,
               local: true,
               state: "standby",
+              ...(conversationId ? { conversationId: conversation.id } : {}),
             });
             return;
           }
@@ -636,10 +751,13 @@ export function createApp({
             reminder: { id: reminder.id, text: reminder.text, dueAt: reminder.dueAt },
             expiresAt: now.getTime() + pendingReminderTtlMs,
           });
+          const answer = `Queres remover o lembrete “${reminder.text}” de ${formatReminderDate(reminder.dueAt)}?`;
+          recordConversationTurn(conversation, prompt, answer);
           response.json({
-            answer: `Queres remover o lembrete “${reminder.text}” de ${formatReminderDate(reminder.dueAt)}?`,
+            answer,
             local: true,
             state: "standby",
+            ...(conversationId ? { conversationId: conversation.id } : {}),
             pendingConfirmation: {
               action: "remove",
               token,
@@ -660,10 +778,13 @@ export function createApp({
             reminder: localCommand.reminder,
             expiresAt: now.getTime() + pendingReminderTtlMs,
           });
+          const answer = `Queres criar localmente “${localCommand.reminder.text}” para ${formatReminderDate(localCommand.reminder.dueAt)}?`;
+          recordConversationTurn(conversation, prompt, answer);
           response.json({
-            answer: `Queres criar localmente “${localCommand.reminder.text}” para ${formatReminderDate(localCommand.reminder.dueAt)}?`,
+            answer,
             local: true,
             state: "standby",
+            ...(conversationId ? { conversationId: conversation.id } : {}),
             pendingConfirmation: {
               action: "create",
               token,
@@ -673,7 +794,13 @@ export function createApp({
           });
           return;
         }
-        response.json({ answer: localCommand.answer, local: true, state: "standby" });
+        recordConversationTurn(conversation, prompt, localCommand.answer);
+        response.json({
+          answer: localCommand.answer,
+          local: true,
+          state: "standby",
+          ...(conversationId ? { conversationId: conversation.id } : {}),
+        });
         return;
       }
       if (fastapiUrl && requestedMode === undefined) {
@@ -706,22 +833,20 @@ export function createApp({
       const settings = getSettings(env);
       const generated = await answerWithMultiAi({
         message: prompt,
-        history: [...conversation],
+        history: [...conversation.history],
         mode,
         settings,
         fetcher,
         gemini,
       });
       const answer = generated.answer;
-      conversation.push(
-        { role: "user", parts: [{ text: prompt }] },
-        { role: "model", parts: [{ text: answer }] },
-      );
-      if (conversation.length > MAX_CONTEXT_MESSAGES) {
-        conversation.splice(0, conversation.length - MAX_CONTEXT_MESSAGES);
-      }
+      recordConversationTurn(conversation, prompt, answer, { addToContext: true });
 
-      const result = { answer, state: "standby" };
+      const result = {
+        answer,
+        state: "standby",
+        ...(conversationId ? { conversationId: conversation.id } : {}),
+      };
       try {
         result.audioUrl = await synthesizeJarvis(answer, settings);
         result.state = "speaking";
