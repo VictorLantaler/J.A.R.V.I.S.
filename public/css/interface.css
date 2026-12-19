@@ -270,13 +270,55 @@ button:focus-visible, input:focus-visible { outline: 1px solid var(--amber); out
 .toast-region { position: fixed; z-index: 10; top: 82px; right: 24px; display: grid; gap: 8px; }
 .toast { max-width: min(360px, calc(100vw - 32px)); border: 1px solid rgba(255, 138, 0, .42); background: rgba(10, 13, 17, .95); padding: 11px 15px; color: #e9d8bd; font-size: 9px; line-height: 1.5; animation: message-in .2s ease both; }
 
-.boot-screen { position: fixed; z-index: 30; inset: 0; display: grid; place-content: center; justify-items: center; gap: 13px; background: #05070a; transition: opacity .65s ease, visibility .65s; }
+.boot-screen {
+  position: fixed;
+  z-index: 30;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 13px;
+  background:
+    radial-gradient(ellipse at 50% 48%, rgba(217, 149, 39, .09), transparent 28%),
+    linear-gradient(rgba(255, 255, 255, .018) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, .018) 1px, transparent 1px),
+    #171717;
+  background-size: auto, 80px 80px, 80px 80px, auto;
+  transition: opacity .65s ease, visibility .65s;
+}
 .boot-screen.is-complete { visibility: hidden; opacity: 0; }
-.boot-mark { color: var(--white); font-family: var(--display); font-size: clamp(35px, 7vw, 74px); font-weight: 300; letter-spacing: .26em; text-shadow: 0 0 25px rgba(255, 138, 0, .38); animation: boot-flicker 1.2s both; }
+.boot-mark {
+  color: #ececec;
+  font-family: "Space Grotesk", "Manrope", var(--display);
+  font-size: clamp(35px, 7vw, 74px);
+  font-weight: 400;
+  letter-spacing: .26em;
+  text-shadow: 0 0 22px rgba(217, 149, 39, .28);
+  animation: boot-flicker 1.2s both;
+}
 .boot-mark span { color: var(--orange); }
-.boot-track { width: min(260px, 65vw); height: 1px; background: rgba(255, 138, 0, .16); }
-.boot-track i { display: block; width: 0; height: 100%; background: var(--orange-bright); box-shadow: 0 0 8px var(--orange); animation: boot-progress 1.5s .1s ease forwards; }
-.boot-screen p { margin: 0; color: #78838d; font-size: 8px; letter-spacing: .22em; animation: fade-in .8s .45s both; }
+.boot-track {
+  width: min(260px, 65vw);
+  height: 1px;
+  background: rgba(217, 149, 39, .14);
+  box-shadow: 0 0 12px rgba(217, 149, 39, .06);
+}
+.boot-track i {
+  display: block;
+  width: 0;
+  height: 100%;
+  background: var(--orange-bright);
+  box-shadow: 0 0 10px rgba(217, 149, 39, .48);
+  animation: boot-progress 1.5s .1s ease forwards;
+}
+.boot-screen p {
+  margin: 0;
+  color: #a0a0a0;
+  font-family: "IBM Plex Mono", var(--mono);
+  font-size: 8px;
+  letter-spacing: .22em;
+  animation: fade-in .8s .45s both;
+}
 .app-shell.is-booting .dashboard, .app-shell.is-booting .topbar { opacity: 0; transform: translateY(6px); }
 .topbar, .dashboard { transition: opacity .8s ease, transform .8s ease; }
 .app-shell:not(.is-booting) .topbar, .app-shell:not(.is-booting) .dashboard { opacity: 1; transform: translateY(0); }
